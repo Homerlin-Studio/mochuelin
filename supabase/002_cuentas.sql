@@ -7,6 +7,7 @@ create table jornadas.cuenta (
   id uuid primary key default gen_random_uuid(),
   email text not null unique check (email = lower(email) and char_length(email) <= 200),
   nombre text not null check (char_length(nombre) between 1 and 30),
+  clave text, -- bcrypt; vacía si solo entra con Google
   admin boolean not null default false,
   bloqueada boolean not null default false,
   creada timestamptz not null default now(),
@@ -21,9 +22,16 @@ create index sesion_cuenta on jornadas.sesion (cuenta_id);
 create table jornadas.codigo (
   id bigint generated always as identity primary key,
   email text not null, ip text, hash bytea not null,
+  tipo text not null check (tipo in ('alta', 'clave')), clave text, nombre text,
   intentos smallint not null default 0, usado boolean not null default false,
   creado timestamptz not null default now()
 );
+create table jornadas.fallo (
+  id bigint generated always as identity primary key,
+  email text not null, ip text, creado timestamptz not null default now()
+);
+create index fallo_email on jornadas.fallo (email, creado);
+create index fallo_ip on jornadas.fallo (ip, creado);
 create index codigo_email on jornadas.codigo (email, creado);
 create index codigo_creado on jornadas.codigo (creado);
 -- Un móvil que recibe notificaciones. Solo se admiten los servicios de los navegadores.
@@ -62,6 +70,7 @@ create table jornadas.recordatorio (
 alter table jornadas.cuenta       enable row level security;
 alter table jornadas.sesion       enable row level security;
 alter table jornadas.codigo       enable row level security;
+alter table jornadas.fallo        enable row level security;
 alter table jornadas.suscripcion  enable row level security;
 alter table jornadas.mensaje      enable row level security;
 alter table jornadas.cola         enable row level security;
@@ -395,6 +404,7 @@ begin
    where j.plato_actual = p.id and x.cuenta_id = c;
   update jornadas.jornada j set rev = j.rev + 1 from jornadas.comensal x where x.jornada_id = j.id and x.cuenta_id = c;
   delete from jornadas.comensal x where x.cuenta_id = c;
+  delete from jornadas.fallo f using jornadas.cuenta y where y.id = c and f.email = y.email;
   delete from jornadas.codigo k using jornadas.cuenta y where y.id = c and k.email = y.email;
   delete from jornadas.cuenta y where y.id = c;
 end $$;
@@ -482,44 +492,97 @@ begin
 end $$;
 
 -- ───────────── solo para la función jg-cuenta (service_role) ─────────────
--- Códigos: uno por minuto y cinco por hora por correo y veinte por hora por IP.
-create function public.jg_srv_codigo(correo text, ip text) returns jsonb language plpgsql security definer set search_path = '' as $$
-declare k text;
+-- La contraseña llega ya resumida (SHA-256) desde la función y aquí se guarda con bcrypt: nunca está en claro en la base de datos.
+create function jornadas.cifra(clave text) returns text language sql volatile set search_path = '' as
+$$ select extensions.crypt(clave, extensions.gen_salt('bf', 10)) $$;
+create function jornadas.abre_sesion(c jornadas.cuenta) returns jsonb language plpgsql set search_path = '' as $$
+declare tok text := jornadas.nuevo_token();
+begin
+  if c.bloqueada then return '{"error":"bloqueada"}'; end if;
+  insert into jornadas.sesion (hash, cuenta_id) values (jornadas.hash(tok), c.id);
+  update jornadas.cuenta x set vista = now() where x.id = c.id;
+  delete from jornadas.sesion s where s.creada < now() - interval '1 year';
+  return jsonb_build_object('sesion', tok);
+end $$;
+
+-- Correo de confirmación: tipo «alta» (cuenta nueva) o «clave» (contraseña olvidada).
+-- Uno por minuto y cinco por hora por correo, y veinte por hora por IP.
+create function public.jg_srv_codigo(correo text, ip text, tipo text, clave text default null, nombre text default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare k text; c jornadas.cuenta;
 begin
   perform pg_advisory_xact_lock(7203001);
   delete from jornadas.codigo x where x.creado < now() - interval '2 days';
-  if exists (select 1 from jornadas.cuenta c where c.email = correo and c.bloqueada) then return '{"error":"bloqueada"}'; end if;
+  select * into c from jornadas.cuenta x where x.email = correo;
+  if c.bloqueada then return '{"error":"bloqueada"}'; end if;
+  if tipo = 'alta' and c.id is not null then return '{"error":"existe"}'; end if;
+  if tipo = 'alta' and (clave is null or jornadas.limpio(nombre) is null) then return '{"error":"nombre"}'; end if;
+  if tipo = 'clave' and c.id is null then return '{"error":"no_existe"}'; end if;
   if exists (select 1 from jornadas.codigo x where x.email = correo and x.creado > now() - interval '1 minute') then return '{"error":"espera"}'; end if;
   if (select count(*) from jornadas.codigo x where x.email = correo and x.creado > now() - interval '1 hour') >= 5
      or (select count(*) from jornadas.codigo x where x.ip = jg_srv_codigo.ip and x.creado > now() - interval '1 hour') >= 20 then return '{"error":"muchos"}'; end if;
   k := lpad((('x' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 8))::bit(32)::bigint % 1000000)::text, 6, '0');
-  update jornadas.codigo x set usado = true where x.email = correo;
-  insert into jornadas.codigo (email, ip, hash) values (correo, jg_srv_codigo.ip, jornadas.hash(correo || ':' || k));
-  return jsonb_build_object('codigo', k, 'nueva', not exists (select 1 from jornadas.cuenta c where c.email = correo));
+  update jornadas.codigo x set usado = true, clave = null where x.email = correo;
+  insert into jornadas.codigo (email, ip, hash, tipo, clave, nombre)
+  values (correo, jg_srv_codigo.ip, jornadas.hash(correo || ':' || k), jg_srv_codigo.tipo,
+    case when jg_srv_codigo.tipo = 'alta' then jornadas.cifra(jg_srv_codigo.clave) end, left(jornadas.limpio(jg_srv_codigo.nombre), 30));
+  return jsonb_build_object('codigo', k);
 end $$;
 
--- Abre sesión con un código, o sin él cuando Google ya ha confirmado el correo.
-create function public.jg_srv_entrar(correo text, codigo text, google boolean, nombre text) returns jsonb
+-- Comprueba el código. En «alta» crea la cuenta; en «clave» pone la contraseña nueva y cierra las demás sesiones.
+create function public.jg_srv_confirmar(correo text, codigo text, clave text default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare k jornadas.codigo; c jornadas.cuenta; tok text := jornadas.nuevo_token();
+declare k jornadas.codigo; c jornadas.cuenta;
 begin
-  if google is not true then
-    select * into k from jornadas.codigo x where x.email = correo and not x.usado and x.creado > now() - interval '15 minutes' order by x.id desc limit 1 for update;
-    if k.id is null or k.intentos >= 5 then return '{"error":"caducado"}'; end if;
-    if k.hash <> jornadas.hash(correo || ':' || coalesce(codigo, '')) then
-      update jornadas.codigo x set intentos = x.intentos + 1 where x.id = k.id; return '{"error":"codigo"}';
-    end if;
-    if not exists (select 1 from jornadas.cuenta y where y.email = correo) and jornadas.limpio(nombre) is null then return '{"error":"nombre"}'; end if;
-    update jornadas.codigo x set usado = true where x.id = k.id;
+  select * into k from jornadas.codigo x where x.email = correo and not x.usado and x.creado > now() - interval '30 minutes' order by x.id desc limit 1 for update;
+  if k.id is null or k.intentos >= 5 then return '{"error":"caducado"}'; end if;
+  if k.hash <> jornadas.hash(correo || ':' || coalesce(jg_srv_confirmar.codigo, '')) then
+    update jornadas.codigo x set intentos = x.intentos + 1 where x.id = k.id; return '{"error":"codigo"}';
   end if;
+  if k.tipo = 'clave' and jg_srv_confirmar.clave is null then return '{"error":"clave"}'; end if;
+  update jornadas.codigo x set usado = true, clave = null where x.id = k.id;
+  if k.tipo = 'alta' then
+    insert into jornadas.cuenta (email, nombre, clave, admin)
+    values (correo, k.nombre, k.clave, correo = (select a.valor from jornadas.ajuste a where a.clave = 'admin'))
+    on conflict (email) do nothing returning * into c;
+    if c.id is null then return '{"error":"existe"}'; end if;
+  else
+    update jornadas.cuenta x set clave = jornadas.cifra(jg_srv_confirmar.clave) where x.email = correo returning * into c;
+    if c.id is null then return '{"error":"no_existe"}'; end if;
+    delete from jornadas.sesion s where s.cuenta_id = c.id;
+    delete from jornadas.fallo f where f.email = correo;
+  end if;
+  return jornadas.abre_sesion(c);
+end $$;
+
+-- Entrar con contraseña. Diez fallos por correo o cincuenta por IP cada 15 minutos.
+create function public.jg_srv_clave(correo text, clave text, ip text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare c jornadas.cuenta;
+begin
+  delete from jornadas.fallo f where f.creado < now() - interval '1 day';
+  if (select count(*) from jornadas.fallo f where f.email = correo and f.creado > now() - interval '15 minutes') >= 10
+     or (select count(*) from jornadas.fallo f where f.ip = jg_srv_clave.ip and f.creado > now() - interval '15 minutes') >= 50 then return '{"error":"fallos"}'; end if;
+  select * into c from jornadas.cuenta x where x.email = correo;
+  if c.id is null then
+    insert into jornadas.fallo (email, ip) values (correo, jg_srv_clave.ip); return '{"error":"no_existe"}';
+  end if;
+  if c.clave is null then return '{"error":"sin_clave"}'; end if;
+  if extensions.crypt(jg_srv_clave.clave, c.clave) <> c.clave then
+    insert into jornadas.fallo (email, ip) values (correo, jg_srv_clave.ip); return '{"error":"mal"}';
+  end if;
+  delete from jornadas.fallo f where f.email = correo;
+  return jornadas.abre_sesion(c);
+end $$;
+
+-- Google ya ha confirmado el correo: entra o crea la cuenta.
+create function public.jg_srv_google(correo text, nombre text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare c jornadas.cuenta;
+begin
   insert into jornadas.cuenta (email, nombre, admin)
-  values (correo, left(coalesce(jornadas.limpio(jg_srv_entrar.nombre), split_part(correo, '@', 1)), 30),
+  values (correo, left(coalesce(jornadas.limpio(jg_srv_google.nombre), split_part(correo, '@', 1)), 30),
     correo = (select a.valor from jornadas.ajuste a where a.clave = 'admin'))
   on conflict (email) do update set vista = now() returning * into c;
-  if c.bloqueada then return '{"error":"bloqueada"}'; end if;
-  insert into jornadas.sesion (hash, cuenta_id) values (jornadas.hash(tok), c.id);
-  delete from jornadas.sesion s where s.creada < now() - interval '1 year';
-  return jsonb_build_object('sesion', tok);
+  return jornadas.abre_sesion(c);
 end $$;
 
 -- Lee un ajuste interno; si no existe y se da un valor, lo guarda.
@@ -632,13 +695,13 @@ revoke all on all tables in schema jornadas from public, anon, authenticated;
 revoke all on all functions in schema jornadas from public, anon, authenticated;
 revoke all on function public.jg_crear(jsonb,text), public.jg_ver(text,text,bigint), public.jg_entrar(text,uuid,text,text),
   public.jg_foto(text,text,uuid), public.jg_accion(text,text,text,jsonb), public.jg_yo(text), public.jg_cuenta(text,text,jsonb),
-  public.jg_admin(text,text,jsonb), public.jg_srv_codigo(text,text), public.jg_srv_entrar(text,text,boolean,text), public.jg_srv_ajuste(text,text),
+  public.jg_admin(text,text,jsonb), public.jg_srv_codigo(text,text,text,text,text), public.jg_srv_confirmar(text,text,text), public.jg_srv_clave(text,text,text), public.jg_srv_google(text,text), public.jg_srv_ajuste(text,text),
   public.jg_srv_recordatorios(), public.jg_srv_cola(), public.jg_srv_mensaje(text,text,text,text,uuid), public.jg_srv_mis_moviles(text), public.jg_srv_baja(text[])
   from public, anon, authenticated;
 grant execute on function public.jg_crear(jsonb,text), public.jg_ver(text,text,bigint), public.jg_entrar(text,uuid,text,text),
   public.jg_foto(text,text,uuid), public.jg_accion(text,text,text,jsonb), public.jg_yo(text), public.jg_cuenta(text,text,jsonb),
   public.jg_admin(text,text,jsonb) to anon;
-grant execute on function public.jg_srv_codigo(text,text), public.jg_srv_entrar(text,text,boolean,text), public.jg_srv_ajuste(text,text),
+grant execute on function public.jg_srv_codigo(text,text,text,text,text), public.jg_srv_confirmar(text,text,text), public.jg_srv_clave(text,text,text), public.jg_srv_google(text,text), public.jg_srv_ajuste(text,text),
   public.jg_srv_recordatorios(), public.jg_srv_cola(), public.jg_srv_mensaje(text,text,text,text,uuid), public.jg_srv_mis_moviles(text), public.jg_srv_baja(text[]) to service_role;
 
 -- ───────────── puesta en marcha ─────────────

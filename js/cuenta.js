@@ -21,11 +21,13 @@ export const admin = (accion, datos = {}) => rpc('jg_admin', { sesion: sesion(),
 
 // ── entrar ──
 const FALLOS = {
-  email: 'Ese correo no parece correcto.', espera: 'Acabo de mandarte un código. Espera un minuto para pedir otro.',
-  muchos: 'Has pedido muchos códigos. Prueba dentro de una hora.', cupo: 'Hoy no podemos mandar más correos. Entra con Google o prueba mañana.',
-  bloqueada: 'Esta cuenta está bloqueada.', caducado: 'Ese código ha caducado. Pide otro.', codigo: 'Ese código no es correcto.', nombre: 'Escribe tu nombre.',
+  email: 'Ese correo no parece correcto.', espera: 'Acabo de mandarte un correo. Espera un minuto para pedir otro.',
+  muchos: 'Has pedido muchos correos. Prueba dentro de una hora.', cupo: 'Hoy no podemos mandar más correos. Entra con Google o prueba mañana.',
+  bloqueada: 'Esta cuenta está bloqueada.', existe: 'Ya hay una cuenta con ese correo. Entra con tu contraseña.', no_existe: 'No hay ninguna cuenta con ese correo.', mal: 'La contraseña no es correcta.',
+  sin_clave: 'Esa cuenta entra con Google. Para usar contraseña, toca «He olvidado la contraseña».', fallos: 'Demasiados intentos. Espera 15 minutos o cambia la contraseña.', clave: 'Esa contraseña no vale. Usa al menos 8 caracteres.',
+  caducado: 'Ese código ha caducado. Pide otro.', codigo: 'Ese código no es correcto.', nombre: 'Escribe tu nombre.',
   google: 'Google no ha confirmado tu cuenta. Prueba con el correo.', correo: 'No he podido mandarte el correo. Prueba otra vez.',
-  sin_correo: 'El acceso por correo aún no está encendido.', permiso: 'No tienes permiso para hacer eso.', texto: 'Escribe un título y un mensaje.',
+  sin_correo: 'Todavía no se pueden mandar correos.', permiso: 'No tienes permiso para hacer eso.', texto: 'Escribe un título y un mensaje.',
 };
 export async function funcion(accion, datos = {}) {
   let r;
@@ -44,8 +46,21 @@ async function abre({ sesion: s }) {
   for (const m of misJornadas()) if (!esDemo(m.codigo) && m.token) { await enCuenta('vincular', { codigo: m.codigo, token: m.token }).catch(() => {}); olvidar(m.codigo); }
   return refresca();
 }
-export const pideCodigo = (email) => funcion('codigo', { email });
-export const entra = async (email, codigo, nombre) => abre(await funcion('entrar', { email, codigo, nombre }));
+export const alta = (email, clave, nombre) => funcion('alta', { email, clave, nombre });
+export const olvido = (email) => funcion('olvido', { email });
+export const confirma = async (email, codigo, clave) => abre(await funcion('confirmar', { email, codigo, clave }));
+export const entra = async (email, clave) => abre(await funcion('entrar', { email, clave }));
+// Las mismas reglas que comprueba la función jg-cuenta, aquí para decir qué falla mientras se escribe.
+const OBVIAS = /^(.)\1+$|^(0?1234567890?|12345678|123456789|87654321|987654321|contrase(ñ|n)a\d*|password\d*|qwerty(uiop)?\d*|mochuel(o|in|ín)\d*|abcdefgh\w*|11223344|iloveyou|tequiero\d*)$/i;
+/** Por qué no vale una contraseña, o null si vale. */
+export function pegaDeClave(c) {
+  const n = [...c].length;
+  if (!n) return 'Escribe una contraseña.';
+  if (n < 8) return `Es corta: ${n === 7 ? 'falta 1 carácter' : `faltan ${8 - n} caracteres`}.`;
+  if (OBVIAS.test(c)) return 'Es de las primeras que probaría cualquiera. Cámbiala un poco.';
+  if (c.length > 200) return 'Es demasiado larga.';
+  return null;
+}
 const azar = () => crypto.randomUUID().replace(/-/g, '');
 export function aGoogle(id) {
   const g = { nonce: azar(), estado: azar(), ruta: location.hash.replace(/^#\/?/, '') };

@@ -94,16 +94,17 @@ async function reparte(envios: { m: Movil; mensaje: unknown }[]) {
 }
 
 // ── correo ──
-async function correo(a: string, codigo: string) {
+async function correo(a: string, codigo: string, alta: boolean) {
+  const para = alta ? "Escríbelo en Mochuelín para confirmar tu correo:" : "Escríbelo en Mochuelín para poner una contraseña nueva:";
   const r = await fetch(env("RESEND_API_URL") || "https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${env("MOCHUELIN_RESEND_KEY")}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: env("MOCHUELIN_FROM") || "Mochuelín <hola@mochuelin.es>", to: [a], subject: `${codigo} es tu código de Mochuelín`,
-      text: `Tu código para entrar en Mochuelín es ${codigo}\n\nCaduca en 15 minutos. Si no lo has pedido tú, ignora este correo.`,
+      from: env("MOCHUELIN_FROM") || "Mochuelín <hola@mochuelin.es>", to: [a], subject: alta ? `${codigo} confirma tu cuenta de Mochuelín` : `${codigo} para cambiar tu contraseña de Mochuelín`,
+      text: `${para} ${codigo}\n\nCaduca en 30 minutos. Si no lo has pedido tú, ignora este correo.`,
       html: `<!doctype html><html lang="es"><body style="margin:0;background:#FFB9CC;font-family:Arial,Helvetica,sans-serif;color:#2A1533"><table width="100%" cellpadding="0" cellspacing="0" style="padding:32px 14px"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:460px;background:#fff;border-radius:22px;padding:30px;text-align:center"><tr><td>
-<div style="font-size:30px;font-weight:900;color:#E63B24">Mochuelín</div><p style="font-size:17px;margin:18px 0 6px">Tu código para entrar:</p>
-<p style="font-size:40px;font-weight:900;letter-spacing:8px;margin:0 0 14px">${codigo}</p><p style="font-size:14px;color:#6A5170;margin:0">Caduca en 15 minutos. Si no lo has pedido tú, ignora este correo.</p></td></tr></table></td></tr></table></body></html>`,
+<div style="font-size:30px;font-weight:900;color:#E63B24">Mochuelín</div><p style="font-size:17px;margin:18px 0 6px">${para}</p>
+<p style="font-size:40px;font-weight:900;letter-spacing:8px;margin:0 0 14px">${codigo}</p><p style="font-size:14px;color:#6A5170;margin:0">Caduca en 30 minutos. Si no lo has pedido tú, ignora este correo.</p></td></tr></table></td></tr></table></body></html>`,
     }),
   });
   if (!r.ok) console.error("resend", r.status, (await r.text()).slice(0, 200));
@@ -136,6 +137,14 @@ async function deGoogle(token: string, nonce: string) {
 const EMAIL = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]{2,}$/;
 const cadena = (x: unknown, n: number) => (typeof x === "string" ? x.trim().slice(0, n) : "");
 
+// Lo mínimo: ocho caracteres y que no sea de las que se prueban primero. Lo mismo se explica en js/cuenta.js.
+const OBVIAS = /^(.)\1+$|^(0?1234567890?|12345678|123456789|87654321|987654321|contrase(ñ|n)a\d*|password\d*|qwerty(uiop)?\d*|mochuel(o|in|ín)\d*|abcdefgh\w*|11223344|iloveyou|tequiero\d*)$/i;
+async function resume(clave: unknown, reglas = true) {
+  if (typeof clave !== "string" || !clave || clave.length > 200) return null;
+  if (reglas && ([...clave].length < 8 || OBVIAS.test(clave))) return null;
+  return a64(await crypto.subtle.digest("SHA-256", utf("mochuelin:" + clave.normalize("NFC"))));
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   if (req.method !== "POST") return responde({ error: "metodo" }, 405);
@@ -143,28 +152,36 @@ Deno.serve(async (req) => {
   let b: any;
   try { b = await req.json(); } catch { return responde({ error: "peticion" }, 400); }
   const email = cadena(b?.email, 201).toLowerCase();
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "desconocida";
   const pide = (d: { error?: string }) => (d.error ? responde(d, 400) : null);
   try {
     switch (b?.accion) {
       case "config":
         return responde({ google: env("MOCHUELIN_GOOGLE_ID") || null, correo: !!env("MOCHUELIN_RESEND_KEY"), vapid: (await claves()).publica });
-      case "codigo": {
+      case "alta":
+      case "olvido": {
         if (!EMAIL.test(email) || email.length > 200) return responde({ error: "email" }, 400);
         if (!env("MOCHUELIN_RESEND_KEY")) return responde({ error: "sin_correo" }, 503);
-        const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "desconocida";
-        const d = await bd("jg_srv_codigo", { correo: email, ip });
+        const alta = b.accion === "alta", clave = alta ? await resume(b.clave) : null;
+        if (alta && !clave) return responde({ error: "clave" }, 400);
+        const d = await bd("jg_srv_codigo", { correo: email, ip, tipo: alta ? "alta" : "clave", clave, nombre: cadena(b.nombre, 30) || null });
         const mal = pide(d); if (mal) return mal;
-        const error = await correo(email, d.codigo);
-        return error ? responde({ error }, 502) : responde({ nueva: d.nueva });
+        const error = await correo(email, d.codigo, alta);
+        return error ? responde({ error }, 502) : responde({ ok: true });
+      }
+      case "confirmar": {
+        const d = await bd("jg_srv_confirmar", { correo: email, codigo: cadena(b.codigo, 6), clave: await resume(b.clave) });
+        return pide(d) ?? responde(d);
       }
       case "entrar": {
-        const d = await bd("jg_srv_entrar", { correo: email, codigo: cadena(b.codigo, 6), google: false, nombre: cadena(b.nombre, 30) || null });
+        const clave = await resume(b.clave, false);
+        const d = clave ? await bd("jg_srv_clave", { correo: email, clave, ip }) : { error: "mal" };
         return pide(d) ?? responde(d);
       }
       case "google": {
         const g = env("MOCHUELIN_GOOGLE_ID") && await deGoogle(cadena(b.token, 4000), cadena(b.nonce, 100)).catch(() => null);
         if (!g) return responde({ error: "google" }, 400);
-        const d = await bd("jg_srv_entrar", { correo: String(g.email).toLowerCase(), codigo: null, google: true, nombre: cadena(g.given_name || g.name, 30) || null });
+        const d = await bd("jg_srv_google", { correo: String(g.email).toLowerCase(), nombre: cadena(g.given_name || g.name, 30) || null });
         return pide(d) ?? responde(d);
       }
       case "prueba": {

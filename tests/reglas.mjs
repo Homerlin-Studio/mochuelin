@@ -7,7 +7,7 @@ const ok = (t) => console.log('✓', t);
 // Cada persona es una cuenta. Se abren como lo hace la función jg-cuenta cuando ya ha comprobado el correo.
 const srv = async (fn, a) => { const r = await fetch(U + fn, { method: 'POST', headers: { apikey: 'servicio', 'Content-Type': 'application/json' }, body: JSON.stringify(a) }); return r.json(); };
 const marca = Date.now(); let nc = 0;
-const cuenta = async (nombre = 'Alguien') => (await srv('jg_srv_entrar', { correo: `c${++nc}.${marca}@prueba.es`, codigo: null, google: true, nombre })).sesion;
+const cuenta = async (nombre = 'Alguien') => (await srv('jg_srv_google', { correo: `c${++nc}.${marca}@prueba.es`, nombre })).sesion;
 const entra = async (a) => { const token = await cuenta(); return { ...await f('jg_entrar', { ...a, sesion: token }), token }; };
 const jornada = async (x = {}) => { const token = await cuenta('Ana'); const h = await f('jg_crear', { sesion: token, datos: { fecha: '2030-01-01T20:00:00Z', nombre: 'Prueba', anfitrion: 'Ana', comensales: ['Bea', 'Ciro', 'bea', ' '], autoria: 'final', votaciones: true, votos_anonimos: true, un_plato: true, orden_modo: 'sistema', ...x } });
   const c = h.codigo; const ac = (t) => (accion, datos = {}) => f('jg_accion', { codigo: c, token: t, accion, datos }); h.token = token; return { c, h, A: ac(token), ac }; };
@@ -47,26 +47,27 @@ await s.A('borrar'); await no(f('jg_ver', { codigo: s.c }), /No encontramos/); a
 // ── cuentas ──
 await no(f('jg_crear', { datos: { nombre: 'X' } }), /tu cuenta/); await no(f('jg_entrar', { codigo: 'x', sesion: 'mala' }), /tu cuenta/); assert.equal(await f('jg_yo', { sesion: 'mala' }), null); ok('sin cuenta no se crea ni se entra');
 await no(jornada({ fecha: '' }), /día y la hora/);
-const internas = { jg_srv_codigo: { correo: 'a', ip: 'b' }, jg_srv_entrar: { correo: 'a', codigo: 'a', google: true, nombre: 'a' }, jg_srv_ajuste: { nombre: 'cron' }, jg_srv_recordatorios: {}, jg_srv_mensaje: { sesion: 'a', titulo: 'a', texto: 'a', destino: 'todos' }, jg_srv_mis_moviles: { sesion: 'a' }, jg_srv_baja: { endpoints: ['a'] } };
+const internas = { jg_srv_codigo: { correo: 'a', ip: 'b', tipo: 'alta' }, jg_srv_confirmar: { correo: 'a', codigo: 'a' }, jg_srv_clave: { correo: 'a', clave: 'a', ip: 'a' }, jg_srv_google: { correo: 'a', nombre: 'a' }, jg_srv_ajuste: { nombre: 'cron' }, jg_srv_recordatorios: {}, jg_srv_mensaje: { sesion: 'a', titulo: 'a', texto: 'a', destino: 'todos' }, jg_srv_mis_moviles: { sesion: 'a' }, jg_srv_baja: { endpoints: ['a'] } };
 for (const fn in internas) await assert.rejects(f(fn, internas[fn]), (e) => e.code === '42501'); ok('las funciones internas están cerradas al navegador');
 const j1 = await jornada({ nombre: 'Una' }); const inv1 = await entra({ codigo: j1.c, nombre: 'Leo' });
 const otra = await f('jg_entrar', { codigo: j1.c, nombre: 'Leo dos', sesion: inv1.token }); assert.equal(otra.jornada.comensales.length, 4); ok('una cuenta ocupa un solo sitio en cada mesa');
 const yo = await f('jg_yo', { sesion: inv1.token }); assert.deepEqual([yo.jornadas[0].nombre, yo.jornadas[0].anfitrion, yo.admin], ['Una', false, false]); ok('mis jornadas');
 await no(f('jg_admin', { sesion: inv1.token, accion: 'usuarios' }), /administración/); ok('un usuario normal no administra');
 
-const jefa = (await srv('jg_srv_entrar', { correo: 'jefa@prueba.es', codigo: null, google: true, nombre: 'Jefa' })).sesion; const ad = (accion, datos = {}) => f('jg_admin', { sesion: jefa, accion, datos });
+const jefa = (await srv('jg_srv_google', { correo: 'jefa@prueba.es', nombre: 'Jefa' })).sesion; const ad = (accion, datos = {}) => f('jg_admin', { sesion: jefa, accion, datos });
 assert.ok((await ad('panel')).cuentas > 3); const us = await ad('usuarios', { q: yo.email.toUpperCase() }); assert.equal(us.total, 1); assert.equal(us.lista[0].invitado, 1); assert.ok(!JSON.stringify(us).includes('hash'));
 await no(ad('bloquear', { id: (await ad('usuarios', { q: 'jefa@' })).lista[0].id }), /no se puede tocar/);
 await ad('bloquear', { id: us.lista[0].id }); assert.equal(await f('jg_yo', { sesion: inv1.token }), null); await no(f('jg_accion', { codigo: j1.c, token: inv1.token, accion: 'aporte_nuevo', datos: { texto: 'a' } }), /vinculado/);
-assert.equal((await srv('jg_srv_entrar', { correo: yo.email, codigo: null, google: true, nombre: 'x' })).error, 'bloqueada');
-await ad('desbloquear', { id: us.lista[0].id }); inv1.token = (await srv('jg_srv_entrar', { correo: yo.email, codigo: null, google: true, nombre: 'x' })).sesion; ok('la administración busca, bloquea y desbloquea');
+assert.equal((await srv('jg_srv_google', { correo: yo.email, nombre: 'x' })).error, 'bloqueada');
+await ad('desbloquear', { id: us.lista[0].id }); inv1.token = (await srv('jg_srv_google', { correo: yo.email, nombre: 'x' })).sesion; ok('la administración busca, bloquea y desbloquea');
 
-const co = `cod.${marca}@prueba.es`; const k = await srv('jg_srv_codigo', { correo: co, ip: '1' }); assert.match(k.codigo, /^[0-9]{6}$/); assert.ok(k.nueva); assert.equal((await srv('jg_srv_codigo', { correo: co, ip: '1' })).error, 'espera');
-const en = (correo, codigo, nombre = null) => srv('jg_srv_entrar', { correo, codigo, google: false, nombre });
-assert.equal((await en(co, k.codigo)).error, 'nombre'); assert.ok((await en(co, k.codigo, 'Cora')).sesion); assert.equal((await en(co, k.codigo, 'Cora')).error, 'caducado'); ok('el código sirve una sola vez');
-const co2 = `x${co}`; const k2 = await srv('jg_srv_codigo', { correo: co2, ip: '1' }); const malo = k2.codigo === '000000' ? '111111' : '000000';
-for (let i = 0; i < 5; i++) assert.equal((await en(co2, malo, 'x')).error, 'codigo');
-assert.equal((await en(co2, k2.codigo, 'x')).error, 'caducado'); ok('cinco fallos anulan el código');
+const co = `cod.${marca}@prueba.es`; const alta = (correo, clave = 'resumen', nombre = 'Cora') => srv('jg_srv_codigo', { correo, ip: '1', tipo: 'alta', clave, nombre }); const conf = (correo, codigo, clave = null) => srv('jg_srv_confirmar', { correo, codigo, clave }); const pasa = (correo, clave) => srv('jg_srv_clave', { correo, clave, ip: '1' });
+const k = await alta(co); assert.match(k.codigo, /^[0-9]{6}$/); assert.equal((await alta(co)).error, 'espera'); assert.equal((await pasa(co, 'resumen')).error, 'no_existe'); assert.ok((await conf(co, k.codigo)).sesion); assert.equal((await conf(co, k.codigo)).error, 'caducado'); assert.equal((await alta(co)).error, 'existe'); ok('la cuenta nace al confirmar el correo, y el código sirve una vez');
+const s1 = await pasa(co, 'resumen'); assert.equal((await f('jg_yo', { sesion: s1.sesion })).nombre, 'Cora'); assert.equal((await pasa(co, 'otra')).error, 'mal'); ok('después se entra solo con la contraseña');
+const co2 = `x${co}`; const k2 = await alta(co2); const malo = k2.codigo === '000000' ? '111111' : '000000'; for (let i = 0; i < 5; i++) assert.equal((await conf(co2, malo)).error, 'codigo'); assert.equal((await conf(co2, k2.codigo)).error, 'caducado'); ok('cinco fallos anulan el código');
+for (let i = 0; i < 9; i++) await pasa(co, 'otra'); assert.equal((await pasa(co, 'resumen')).error, 'fallos'); ok('diez contraseñas mal frenan los intentos');
+assert.equal((await srv('jg_srv_codigo', { correo: 'nadie@prueba.es', ip: '1', tipo: 'clave' })).error, 'no_existe'); assert.equal((await pasa(yo.email, 'x')).error, 'sin_clave');
+const k3 = await srv('jg_srv_codigo', { correo: yo.email, ip: '1', tipo: 'clave' }); assert.equal((await conf(yo.email, k3.codigo)).error, 'clave'); inv1.vieja = inv1.token; inv1.token = (await conf(yo.email, k3.codigo, 'nueva')).sesion; assert.equal(await f('jg_yo', { sesion: inv1.vieja }), null); assert.ok((await pasa(yo.email, 'nueva')).sesion); ok('contraseña olvidada: pone una nueva y cierra las demás sesiones');
 
 const dos = await f('jg_crear', { sesion: inv1.token, datos: { nombre: 'De Leo', anfitrion: 'Leo', fecha: '2030-01-01T20:00:00Z' } }); await f('jg_accion', { codigo: j1.c, token: inv1.token, accion: 'plato_guardar', datos: P('Gazpacho') });
 await f('jg_cuenta', { sesion: inv1.token, accion: 'borrar' }); await no(f('jg_ver', { codigo: dos.codigo }), /No encontramos/);
