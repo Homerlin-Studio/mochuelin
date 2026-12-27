@@ -337,16 +337,16 @@ function Reproductor({ c }) {
   useEffect(() => {
     if (!c.id || cuenta) return; let v = true, ctl; setMal(false);
     const d = document.createElement('div'); caja.current.replaceChildren(d);
-    pideReproductor().then((I) => v && I.createController(d, { uri: 'spotify:track:' + c.id, height: 80, width: '100%' }, (k) => { ctl = k; if (!v) return k.destroy(); k.addListener('ready', () => { try { k.play(); } catch { /* el móvil exige tocar el play */ } }); })).catch(() => v && setMal(true));
+    pideReproductor().then((I) => v && I.createController(d, { uri: 'spotify:track:' + c.id, height: 80, width: '100%' }, (k) => { ctl = k; if (!v) k.destroy(); })).catch(() => v && setMal(true));
     return () => { v = false; try { ctl?.destroy(); } catch { /* ya no está */ } };
   }, [c.id, cuenta]);
   if (!c.id) return html`<p class="flojo">Canción de prueba: en una jornada real suena aquí.</p>`;
-  return html`<div class="reproductor">${cuenta ? html`<${Boton} clase="chico claro" hacer=${() => spotify.sonar(c)}>Volver a poner la canción<//>` : html`${!mal && html`<div ref=${caja}></div>`}<a class="boton chico claro" href=${spotify.enlace(c)} target="_blank" rel="noopener">Ponerla entera en Spotify</a>`}</div>`;
+  return html`<div class="reproductor">${cuenta ? html`<${Boton} clase="claro" hacer=${() => spotify.sonar(c)}>▶ Poner la canción<//>` : html`<a class="boton claro" href=${spotify.enlace(c)} target="_blank" rel="noopener">▶ Abrir la canción en Spotify</a>${!mal && html`<div ref=${caja}></div>`}`}</div>`;
 }
 function Directo({ j, yo, accion }) {
   const i = j.platos.findIndex((p) => p.id === j.plato_actual); const p = j.platos[i]; const sig = j.platos[i + 1];
   useEffect(() => { let l; const pide = () => document.visibilityState === 'visible' && navigator.wakeLock?.request('screen').then((x) => { l = x; }).catch(() => {}); pide(); document.addEventListener('visibilitychange', pide); return () => { document.removeEventListener('visibilitychange', pide); l?.release(); }; }, []);
-  const servir = async (q) => { await accion('servir', { id: q.id }); scrollTo(0, 0); if (q.cancion?.id && spotify.conectado()) await spotify.sonar(q.cancion); };
+  const servir = async (q) => { await accion('servir', { id: q.id }); scrollTo(0, 0); };
   const votan = p ? j.comensales.filter((c) => c.vinculado).length - 1 : 0; const a = p && autorDe(j, p);
   const seguir = async () => { if (j.votaciones && p && !p.n_votos && !await pregunta('Este plato no tiene votos. ¿Seguimos igualmente?')) return; if (sig) await servir(sig); else if (await pregunta('¿Terminar la jornada y descubrir el resultado?')) await accion('terminar'); };
   if (!p) return html`<main class="directo inicio"><${Mochuelin} animo="feliz" clase="grande"/><h1>Se abre el telón</h1><p>${plural(j.platos.length, 'plato', 'platos')}, ${plural(j.platos.filter((x) => x.cancion).length, 'canción', 'canciones')} y mucha hambre.</p>
