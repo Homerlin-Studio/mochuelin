@@ -1,0 +1,419 @@
+import { html, render, useState, useEffect, useRef, useMemo, useCallback } from '../vendor/preact-htm.js';
+import qrcode from '../vendor/qrcode.js';
+import { api, hayServidor, esDemo, guarda, misJornadas, recordar, olvidar, llave, verFoto, encoger } from './api.js';
+import { Mochuelin, Estrellas, Votar, PLUMAS } from './mochuelin.js';
+import { CATEGORIAS, adivinar, categoria, ordenar, clasificar } from './orden.js';
+import { PLANTILLAS, FORMATOS, plantilla, dibujar, pdf, imagen } from './carta.js';
+import * as spotify from './spotify.js';
+
+const ir = (r) => { location.hash = '#/' + r; };
+const cx = (...a) => a.filter(Boolean).join(' ');
+const fechaLarga = (f) => new Date(f).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
+const hora = (f) => new Date(f).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+const y = (l) => new Intl.ListFormat('es', { type: 'conjunction' }).format(l);
+const plural = (n, u, v) => `${n} ${n === 1 ? u : v}`;
+
+// ── avisos ──
+let ponAviso = () => {};
+const aviso = (t, mal = false) => ponAviso({ t, mal, k: Math.random() });
+function Avisos() {
+  const [a, set] = useState(null); ponAviso = set;
+  useEffect(() => { if (a) { const t = setTimeout(() => set(null), a.mal ? 5000 : 2600); return () => clearTimeout(t); } }, [a]);
+  const r = useRef(); // como popover, para que se vea también por encima de las hojas abiertas
+  useEffect(() => { const n = r.current; if (!n.showPopover) return; if (n.matches(':popover-open')) n.hidePopover(); if (a) n.showPopover(); }, [a]);
+  return html`<div class="avisos" ref=${r} popover="manual" role="status">${a && html`<p key=${a.k} class=${cx('aviso', a.mal && 'mal')}>${a.t}</p>`}</div>`;
+}
+const intenta = async (f) => { try { return await f(); } catch (e) { if (!e.nuestro && !e.red) console.error(e); aviso(e.message, true); return undefined; } };
+
+// Preguntas propias: los diálogos del navegador rompen el ambiente (y a veces están bloqueados)
+let ponPregunta = null;
+const pregunta = (t, si = 'Sí, adelante', escribe = null) => new Promise((ok) => ponPregunta({ t, si, escribe, ok, k: Math.random() }));
+function Preguntas() {
+  const [q, set] = useState(null); const [v, setV] = useState(''); const d = useRef(); ponPregunta = (x) => { setV(''); set(x); };
+  useEffect(() => { if (q && !d.current.open) d.current.showModal(); }, [q]);
+  if (!q) return null;
+  const fin = (r) => { d.current.close(); set(null); q.ok(r); };
+  return html`<dialog class="pregunta" ref=${d} aria-label=${q.t} onCancel=${(e) => { e.preventDefault(); fin(false); }}><${Mochuelin} animo="sorpresa" clase="guia"/><p>${q.t}</p>
+    ${q.escribe && html`<input aria-label=${q.escribe} placeholder=${q.escribe} maxlength="200" value=${v} onInput=${(e) => setV(e.target.value)}/>`}
+    <button class="boton gordo" disabled=${q.escribe && !v.trim()} onClick=${() => fin(q.escribe ? v : true)}>${q.si}</button><button class="boton texto" onClick=${() => fin(false)}>Mejor no</button></dialog>`;
+}
+
+// ── piezas ──
+function Boton({ hacer, clase = '', children, ...r }) {
+  const [esp, setEsp] = useState(false); const vivo = useRef(true); useEffect(() => () => { vivo.current = false; }, []);
+  return html`<button type="button" ...${r} class=${'boton ' + clase} disabled=${esp || r.disabled} aria-busy=${esp}
+    onClick=${async () => { setEsp(true); await intenta(hacer); if (vivo.current) setEsp(false); }}>${children}</button>`;
+}
+function Hoja({ titulo, cerrar, children, clase = '' }) {
+  const d = useRef();
+  useEffect(() => { const n = d.current; n.showModal(); return () => n.open && n.close(); }, []);
+  return html`<dialog ref=${d} class=${'hoja ' + clase} aria-label=${titulo} onCancel=${(e) => { e.preventDefault(); cerrar(); }} onClick=${(e) => e.target === d.current && cerrar()}>
+    <div class="hoja-dentro"><header><h2>${titulo}</h2><button type="button" class="cerrar" aria-label="Cerrar" onClick=${cerrar}>✕</button></header>${children}</div></dialog>`;
+}
+const Interruptor = ({ si, cambia, titulo, nota }) => html`<label class="interruptor"><span><b>${titulo}</b>${nota && html`<small>${nota}</small>`}</span>
+  <input type="checkbox" role="switch" checked=${si} onChange=${(e) => cambia(e.target.checked)}/><i aria-hidden="true"></i></label>`;
+const Opciones = ({ titulo, valor, cambia, lista }) => html`<fieldset class="opciones"><legend>${titulo}</legend>${lista.map(([v, t, n]) => html`
+  <label class=${v === valor ? 'on' : ''}><input type="radio" name=${titulo} checked=${v === valor} onChange=${() => cambia(v)}/><b>${t}</b>${n && html`<small>${n}</small>`}</label>`)}</fieldset>`;
+const Campo = ({ titulo, nota, children }) => html`<label class="campo"><span>${titulo}${nota && html` <small>${nota}</small>`}</span>${children}</label>`;
+
+async function compartir(texto, url, titulo) {
+  if (navigator.share) { try { await navigator.share({ title: titulo, text: texto, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  await copiar(url ? `${texto} ${url}` : texto, 'Copiado. Pégalo en el grupo.');
+}
+async function copiar(t, ok = 'Copiado') {
+  try { await navigator.clipboard.writeText(t); aviso(ok); } catch { aviso('No he podido copiar. Mantén pulsado el texto para copiarlo.', true); }
+}
+async function entregar(blob, nombre) {
+  const d = globalThis.claude?.use && await claude.use('downloads'); // versión de prueba dentro de Claude
+  if (d) { try { await d.save({ filename: nombre, data: blob }); } catch { aviso('Descarga cancelada'); } return; }
+  const f = new File([blob], nombre, { type: blob.type });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+// El plato es también un disco: asoma por detrás y, cuando suena, gira.
+function Disco({ p, codigo, girando, clase = '' }) {
+  const [foto, setFoto] = useState(null);
+  useEffect(() => { let v = true; setFoto(null); if (p.foto) verFoto(codigo, p.foto).then((d) => v && setFoto(d)).catch(() => {}); return () => { v = false; }; }, [p.foto]);
+  const [, emoji] = categoria(p.tipo, p.categoria);
+  return html`<div class=${cx('disco', clase, girando && 'gira')} aria-hidden="true">
+    ${p.cancion && html`<div class="vinilo"><i style=${p.cancion.portada ? `background-image:url("${p.cancion.portada}")` : ''}></i></div>`}
+    <div class="plato"><div class="comida" style=${foto ? `background-image:url("${foto}")` : ''}>${!foto && html`<span>${emoji}</span>`}</div></div></div>`;
+}
+const Cancion = ({ c }) => c && html`<p class="cancion"><span aria-hidden="true">♪</span> ${[c.titulo || 'Canción de Spotify', c.artista].filter(Boolean).join(', ')}</p>`;
+const autorDe = (j, p) => (p.autor ? j.comensales.find((c) => c.id === p.autor) : null);
+
+// ══════════ PORTADA ══════════
+function Portada() {
+  const [mias, setMias] = useState(misJornadas()); const [cod, setCod] = useState('');
+  const abrir = (e) => { e.preventDefault(); const c = (cod.match(/#\/j\/([a-z0-9]+)/i)?.[1] || cod).trim().toLowerCase(); if (/^[a-z0-9]{6,20}$/.test(c)) ir('j/' + c); else aviso('Ese enlace no parece de una jornada.', true); };
+  const prueba = async () => {
+    const r = await api('prueba').crear({ nombre: 'Cena de prueba', anfitrion: 'Tú', comensales: ['Marta', 'Íñigo', 'Begoña', 'Toni', 'Ana', 'Luis'], fecha: new Date(Date.now() + 864e5 * 6).toISOString(), lugar: 'Tu casa', autoria: 'final', votaciones: true, votos_anonimos: false, un_plato: false, orden_modo: 'sistema' });
+    recordar(r.codigo, r.token, r.jornada); ir('j/' + r.codigo);
+  };
+  return html`<main class="portada">
+    <div class="escena"><${Mochuelin} animo="feliz" clase="grande" alt="Mochuelín, un mochuelo con gorro de cocinero"/>
+      <span class="nota n1" aria-hidden="true">♪</span><span class="nota n2" aria-hidden="true">♫</span><span class="nota n3" aria-hidden="true">♪</span></div>
+    <h1>Mochuelín</h1>
+    <p class="lema">Cada amigo trae un plato. Cada plato trae su canción.</p>
+    <button class="boton gordo" onClick=${() => ir('nueva')}>Montar una jornada</button>
+    ${hayServidor && html`<form class="codigo" onSubmit=${abrir}><input aria-label="Enlace o código de invitación" placeholder="Pega tu invitación" value=${cod} onInput=${(e) => setCod(e.target.value)}/><button class="boton claro">Entrar</button></form>`}
+    <${Boton} clase="texto" hacer=${prueba}>Probar con amigos de mentira<//>
+    ${!hayServidor && html`<p class="flojo">Versión de prueba: tus invitados son de mentira y todo se queda en este móvil.</p>`}
+    ${mias.length > 0 && html`<section class="mias"><h2>Tus jornadas</h2>${mias.map((m) => html`<a class="mia" href=${'#/j/' + m.codigo}>
+      <${Mochuelin} color=${m.anfitrion ? 0 : 1}/><span><b>${m.nombre}</b><small>${[m.fecha && fechaLarga(m.fecha), m.anfitrion ? 'eres anfitrión' : 'invitado', m.codigo.startsWith('prueba') && 'de prueba'].filter(Boolean).join(' · ')}</small></span></a>`)}</section>`}
+  </main>`;
+}
+
+// ══════════ CREAR ══════════
+function Reglas({ d, set }) {
+  return html`<${Opciones} titulo="¿Se sabe de quién es cada plato?" valor=${d.autoria} cambia=${(v) => set({ autoria: v })} lista=${[
+      ['nombre', 'Sí, con su nombre'], ['final', 'Sorpresa', 'Los autores se descubren al terminar'], ['secreto', 'Nunca', 'Platos anónimos para siempre']]}/>
+    <${Interruptor} si=${d.votaciones} cambia=${(v) => set({ votaciones: v })} titulo="Concurso con votaciones" nota="Cada plato se vota de 1 a 5 mochuelines"/>
+    ${d.votaciones && html`<${Interruptor} si=${d.votos_anonimos} cambia=${(v) => set({ votos_anonimos: v })} titulo="Votos secretos" nota=${d.votos_anonimos ? 'Nadie sabrá quién votó qué' : 'Al final se ve quién votó qué'}/>`}
+    <${Interruptor} si=${d.un_plato} cambia=${(v) => set({ un_plato: v })} titulo="Un solo plato por persona" nota=${d.un_plato ? null : 'Ahora cada uno trae los que quiera'}/>
+    <${Opciones} titulo="¿Quién ordena el menú?" valor=${d.orden_modo} cambia=${(v) => set({ orden_modo: v })} lista=${[
+      ['sistema', 'Mochuelín', 'De lo fresco a lo potente, y el dulce al final'], ['anfitrion', 'El anfitrión', 'Mochuelín propone y tú mueves']]}/>`;
+}
+function Crear() {
+  const [paso, setPaso] = useState(0); const [n, setN] = useState('');
+  const [d, setD] = useState({ nombre: '', anfitrion: guarda.lee('nombre', ''), fecha: '', lugar: '', comensales: [], autoria: 'nombre', votaciones: true, votos_anonimos: true, un_plato: false, orden_modo: 'sistema' });
+  const set = (x) => setD((a) => ({ ...a, ...x }));
+  const sumar = () => { const t = n.trim(); if (!t) return true; if ([d.anfitrion, ...d.comensales].some((c) => c.trim().toLowerCase() === t.toLowerCase())) { aviso('Ese nombre ya está en la mesa.', true); return false; } set({ comensales: [...d.comensales, t] }); setN(''); return true; };
+  const sigue = (e) => { e?.preventDefault(); setPaso(paso + 1); scrollTo(0, 0); };
+  const crear = async () => {
+    const r = await api().crear({ ...d, fecha: d.fecha ? new Date(d.fecha).toISOString() : null });
+    guarda.pon('nombre', d.anfitrion); recordar(r.codigo, r.token, r.jornada); guarda.pon('recien', r.codigo); ir('j/' + r.codigo);
+  };
+  return html`<main class="crear"><button class="atras" onClick=${() => (paso ? setPaso(paso - 1) : ir(''))}>← ${paso ? 'Atrás' : 'Inicio'}</button>
+    <${Mochuelin} animo=${['normal', 'sorpresa', 'feliz'][paso]} clase="guia"/>
+    <div key=${paso} class="paso">
+    ${paso === 0 && html`<form onSubmit=${sigue}><h1>¿Qué celebramos?</h1>
+      <${Campo} titulo="Nombre de la jornada"><input required maxlength="60" placeholder="La noche del mochuelo" value=${d.nombre} onInput=${(e) => set({ nombre: e.target.value })}/><//>
+      <${Campo} titulo="Tu nombre" nota="eres el anfitrión"><input required maxlength="30" autocomplete="given-name" value=${d.anfitrion} onInput=${(e) => set({ anfitrion: e.target.value })}/><//>
+      <${Campo} titulo="Día y hora" nota="opcional"><input type="datetime-local" value=${d.fecha} onInput=${(e) => set({ fecha: e.target.value })}/><//>
+      <${Campo} titulo="Dónde" nota="opcional"><input maxlength="120" placeholder="En mi casa" value=${d.lugar} onInput=${(e) => set({ lugar: e.target.value })}/><//>
+      <button class="boton gordo">Siguiente</button></form>`}
+    ${paso === 1 && html`<form onSubmit=${(e) => { e.preventDefault(); sumar(); }}><h1>¿Quién se sienta a la mesa?</h1>
+      <div class="sumar"><input aria-label="Nombre del comensal" maxlength="30" placeholder="Nombre" value=${n} onInput=${(e) => setN(e.target.value)}/><button class="boton">Añadir</button></div>
+      <ul class="buhos"><li><${Mochuelin}/><span>${d.anfitrion}</span><small>anfitrión</small></li>
+        ${d.comensales.map((c, i) => html`<li key=${c} class="entra"><${Mochuelin} color=${(i + 1) % 8}/><span>${c}</span><button type="button" class="quitar" aria-label=${'Quitar a ' + c} onClick=${() => set({ comensales: d.comensales.filter((x) => x !== c) })}>✕</button></li>`)}</ul>
+      <p class="flojo">Si falta alguien, podrá apuntarse solo desde la invitación.</p>
+      <button type="button" class="boton gordo" onClick=${() => sumar() && sigue()}>Siguiente</button></form>`}
+    ${paso === 2 && html`<div><h1>Las reglas de la casa</h1><${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${crear}>Poner la mesa<//></div>`}
+    </div></main>`;
+}
+
+// ══════════ ¿QUIÉN ERES? ══════════
+function Invitacion({ j, entrar }) {
+  const [quien, setQuien] = useState(null); const [nuevo, setNuevo] = useState(null);
+  const ok = async (c, n) => { const r = await api(j.codigo).entrar(j.codigo, c, n); recordar(r.codigo, r.token, r.jornada); entrar(r.jornada); };
+  const casa = j.comensales.find((c) => c.anfitrion);
+  return html`<main class="invitacion"><p class="flojo">${casa.nombre} te invita a</p><h1>${j.nombre}</h1>
+    <p class="cuando">${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`, j.lugar].filter(Boolean).join(' · ')}</p>
+    <h2>¿Quién eres?</h2>
+    <ul class="buhos elegir">${j.comensales.map((c) => html`<li key=${c.id}><button disabled=${c.vinculado} class=${quien?.id === c.id ? 'on' : ''} onClick=${() => { setQuien(c); setNuevo(null); }}>
+      <${Mochuelin} color=${c.color} extra=${c.anfitrion ? 0 : undefined} animo=${quien?.id === c.id ? 'feliz' : c.vinculado ? 'dormido' : 'normal'}/><span>${c.nombre}</span>${c.vinculado && html`<small>ya está dentro</small>`}</button></li>`)}
+      <li><button class=${nuevo !== null ? 'on' : ''} onClick=${() => { setNuevo(''); setQuien(null); }}><b class="mas" aria-hidden="true">+</b><span>No estoy</span></button></li></ul>
+    ${nuevo !== null && html`<${Campo} titulo="¿Cómo te llamas?"><input maxlength="30" ref=${(n) => n && !n.dataset.f && (n.dataset.f = 1, n.focus())} value=${nuevo} onInput=${(e) => setNuevo(e.target.value)}/><//>`}
+    ${(quien || nuevo !== null) && html`<div class="pie"><${Boton} clase="gordo" disabled=${!quien && !nuevo.trim()} hacer=${() => ok(quien?.id ?? null, quien ? null : nuevo)}>${quien ? `Soy ${quien.nombre}` : 'Sentarme a la mesa'}<//></div>`}
+    <p class="flojo">¿Ya entraste desde otro móvil? Pide a ${casa.nombre} que libere tu nombre.</p></main>`;
+}
+
+// ══════════ EDITOR DE PLATO ══════════
+function EditarPlato({ j, plato, cerrar, accion }) {
+  const [d, setD] = useState(() => ({ tipo: 'principal', titulo: '', como_comer: '', cancion: null, peticion: '', categoria: null, ...plato }));
+  const [foto, setFoto] = useState(undefined); const [vieja, setVieja] = useState(null); const [pide, setPide] = useState(!!plato?.peticion); const [manual, setManual] = useState(!!plato);
+  useEffect(() => { if (plato?.foto) verFoto(j.codigo, plato.foto).then(setVieja).catch(() => {}); }, []);
+  const set = (x) => setD((a) => ({ ...a, ...x }));
+  const idea = adivinar(d.tipo, d.titulo); const cat = (manual && d.categoria) || idea || 'otro';
+  const imagenes = foto !== undefined ? foto : vieja;
+  const guardar = async () => {
+    const r = await accion('plato_guardar', { ...(plato && { id: plato.id }), tipo: d.tipo, titulo: d.titulo, como_comer: d.como_comer, categoria: cat, cancion: d.cancion, peticion: pide ? d.peticion : null, ...(foto !== undefined && { foto }) });
+    if (r) { aviso(plato ? 'Plato actualizado' : '¡Plato a la mesa!'); cerrar(); }
+  };
+  return html`<${Hoja} titulo=${plato ? 'Tu plato' : 'Nuevo plato'} cerrar=${cerrar}>
+    <div class="dos">${[['principal', '🍽️', 'Plato principal'], ['postre', '🍰', 'Postre']].map(([v, e, t]) => html`<button type="button" aria-pressed=${d.tipo === v} class=${d.tipo === v ? 'on' : ''} onClick=${() => { set({ tipo: v, categoria: null }); setManual(false); }}><i>${e}</i>${t}</button>`)}</div>
+    <${Campo} titulo="¿Cómo se llama?"><input maxlength="80" placeholder="Mejillón sobre puré de coliflor" value=${d.titulo} onInput=${(e) => set({ titulo: e.target.value })}/><//>
+    <div class="foto-campo">${imagenes ? html`<div class="foto-vista"><img src=${imagenes} alt="Foto de tu plato"/><button type="button" class="boton claro" onClick=${() => setFoto(null)}>Quitar foto</button></div>`
+      : html`<label class="foto-pon"><input type="file" accept="image/*" onChange=${async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await intenta(async () => setFoto(await encoger(f))); }}/><span aria-hidden="true">📷</span> Poner una foto <small>opcional</small></label>`}</div>
+    <${Campo} titulo="¿Cómo se come?" nota="opcional"><textarea maxlength="280" rows="3" placeholder="De un solo bocado, para fundir la suavidad del puré con la intensidad del mejillón" value=${d.como_comer || ''} onInput=${(e) => set({ como_comer: e.target.value })}/><//>
+    <${ElegirCancion} c=${d.cancion} pon=${(c) => set({ cancion: c })} idea=${d.titulo}/>
+    <fieldset class="chips"><legend>¿Qué tipo de plato es? <small>${!manual && idea ? 'Mochuelín cree que es esto' : 'sirve para ordenar el menú'}</small></legend>
+      ${CATEGORIAS[d.tipo].map(([id, e, t]) => html`<button type="button" aria-pressed=${cat === id} class=${cat === id ? 'on' : ''} onClick=${() => { set({ categoria: id }); setManual(true); }}>${e} ${t}</button>`)}</fieldset>
+    <${Interruptor} si=${pide} cambia=${setPide} titulo="Necesito algo del anfitrión" nota="Horno, microondas, una fuente, platos…"/>
+    ${pide && html`<${Campo} titulo="¿Qué necesitas?"><input maxlength="200" placeholder="Un golpe de horno, 5 minutos" value=${d.peticion || ''} onInput=${(e) => set({ peticion: e.target.value })}/><//>`}
+    <div class="acciones"><${Boton} clase="gordo" disabled=${!d.titulo.trim()} hacer=${guardar}>${plato ? 'Guardar' : 'Llevar este plato'}<//>
+    ${plato && html`<${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Quitar este plato del menú?') && await accion('plato_borrar', { id: plato.id })) cerrar(); }}>Quitar el plato<//>`}</div><//>`;
+}
+function ElegirCancion({ c, pon, idea }) {
+  const [t, setT] = useState(''); const [lista, setLista] = useState(null); const [mira, setMira] = useState(false); const reloj = useRef();
+  const lee = async (v) => {
+    setT(v); clearTimeout(reloj.current);
+    if (spotify.esEnlace(v)) { setMira(true); const r = await spotify.cancionDe(v); setMira(false); if (r) { pon(r); setT(''); setLista(null); } else aviso('Ese enlace no es de una canción. En Spotify: Compartir, Copiar enlace.', true); }
+    else if (spotify.conectado() && v.trim().length > 2) reloj.current = setTimeout(() => intenta(async () => setLista(await spotify.buscar(v))), 450);
+  };
+  if (c) return html`<div class="cancion-puesta"><div class="vinilo mini"><i style=${c.portada ? `background-image:url("${c.portada}")` : ''}></i></div>
+    <div>${c.titulo ? html`<b>${c.titulo}</b>` : html`<input aria-label="Título de la canción" maxlength="120" placeholder="Título de la canción" onChange=${(e) => pon({ ...c, titulo: e.target.value })}/>`}
+      ${c.titulo && html`<input class="artista" aria-label="Artista" maxlength="80" placeholder="Artista (opcional)" value=${c.artista} onChange=${(e) => pon({ ...c, artista: e.target.value })}/>`}</div>
+    <button type="button" class="quitar" aria-label="Cambiar la canción" onClick=${() => pon(null)}>✕</button></div>`;
+  return html`<div class="cancion-elige"><${Campo} titulo="Su canción de Spotify"><input placeholder=${spotify.conectado() ? 'Busca o pega el enlace' : 'Pega aquí el enlace de la canción'} value=${t} onInput=${(e) => lee(e.target.value)}/><//>
+    ${mira && html`<p class="flojo">Buscando la canción…</p>`}
+    ${lista?.map((x) => html`<button type="button" class="resultado" onClick=${() => { pon(x); setLista(null); setT(''); }}><img src=${x.portada} alt=""/><span><b>${x.titulo}</b><small>${x.artista}</small></span></button>`)}
+    <p class="flojo"><a href=${spotify.buscarFuera(t || '')} target="_blank" rel="noopener">Abrir Spotify</a>, elige tu canción, toca Compartir, luego Copiar enlace, y pégalo aquí.</p></div>`;
+}
+
+// ══════════ PIEZAS DE LA JORNADA ══════════
+function TarjetaPlato({ j, p, n, editar, mover, i, total }) {
+  const a = autorDe(j, p);
+  return html`<li class="tarjeta" key=${p.id}>
+    ${n && html`<span class="numero" aria-hidden="true">${n}</span>`}<${Disco} p=${p} codigo=${j.codigo}/>
+    <div class="cuerpo"><h3>${p.titulo}</h3>${p.como_comer && html`<p>${p.como_comer}</p>`}<${Cancion} c=${p.cancion}/>
+      ${(p.mio || a) && html`<p class="autor">${p.mio ? 'Tu plato' : 'de ' + a.nombre}</p>`}
+      ${p.mio && p.peticion && html`<p class=${'peticion ' + p.peticion_estado}><b>${{ pendiente: 'Esperando respuesta', ok: 'Concedido', problema: 'Hay un problema' }[p.peticion_estado]}:</b> ${p.peticion}${p.peticion_respuesta && html`<br/>«${p.peticion_respuesta}»`}</p>`}
+      ${p.mio && editar && html`<button class="boton chico claro" onClick=${() => editar(p)}>Editar</button>`}</div>
+    ${mover && html`<div class="mover"><button aria-label=${'Subir ' + p.titulo} disabled=${i === 0} onClick=${() => mover(i, -1)}>▲</button><button aria-label=${'Bajar ' + p.titulo} disabled=${i === total - 1} onClick=${() => mover(i, 1)}>▼</button></div>`}</li>`;
+}
+function Peticiones({ j, accion }) {
+  const pend = j.platos.filter((p) => p.peticion && p.peticion_estado === 'pendiente'); const hechas = j.platos.filter((p) => p.peticion && p.peticion_estado !== 'pendiente');
+  const [no, setNo] = useState(null); const [t, setT] = useState('');
+  if (!pend.length && !hechas.length) return null;
+  return html`<section class="pedidos"><h2>Te piden</h2>
+    ${pend.map((p) => html`<div class="pedido" key=${p.id}><p><b>${p.peticion}</b><small>para «${p.titulo}»${autorDe(j, p) ? ', de ' + autorDe(j, p).nombre : ''}</small></p>
+      ${no === p.id ? html`<form onSubmit=${(e) => { e.preventDefault(); intenta(async () => { if (await accion('peticion_responder', { id: p.id, ok: false, respuesta: t })) { setNo(null); setT(''); } }); }}><input aria-label="Cuál es el problema" maxlength="200" required placeholder="¿Por qué no se puede?" value=${t} onInput=${(e) => setT(e.target.value)}/><button class="boton chico">Enviar</button></form>`
+        : html`<div class="fila"><${Boton} clase="chico verde" hacer=${() => accion('peticion_responder', { id: p.id, ok: true })}>Sin problema<//><button class="boton chico claro" onClick=${() => setNo(p.id)}>Hay un problema</button></div>`}</div>`)}
+    ${hechas.length > 0 && html`<details><summary>${plural(hechas.length, 'respondida', 'respondidas')}</summary><ul>${hechas.map((p) => html`<li>${p.peticion_estado === 'ok' ? '✓' : '✕'} ${p.peticion} <small>${p.titulo}</small> <button class="enlace" onClick=${() => intenta(async () => { if (p.peticion_estado !== 'ok') return accion('peticion_responder', { id: p.id, ok: true }); const r = await pregunta(`¿Qué problema hay con «${p.peticion}»?`, 'Enviar', 'Cuéntaselo'); return r && accion('peticion_responder', { id: p.id, ok: false, respuesta: r }); })}>cambiar</button></li>`)}</ul></details>`}</section>`;
+}
+const enlaceInv = (j) => `${location.origin}${location.pathname}#/j/${j.codigo}`;
+function Invitar({ j, cerrar }) {
+  const qr = useMemo(() => { const q = qrcode(0, 'M'); q.addData(enlaceInv(j)); q.make(); return q.createSvgTag({ scalable: true, margin: 2 }); }, []);
+  return html`<${Hoja} titulo="Invita a la mesa" cerrar=${cerrar}>${esDemo(j.codigo) ? html`<div class="centro"><${Mochuelin} animo="sorpresa" clase="guia"/><p>Esta jornada es de prueba y vive solo en este móvil. Tus amigos de mentira se apuntan solos.</p></div>` : html`
+    <p>Mándalo al grupo. Cada uno toca su nombre y ya está dentro.</p><div class="qr" dangerouslySetInnerHTML=${{ __html: qr }}></div>
+    <${Boton} clase="gordo" hacer=${() => compartir(`Te invito a «${j.nombre}». Elige quién eres, apunta tu plato y ponle canción:`, enlaceInv(j), j.nombre)}>Compartir invitación<//>
+    <${Boton} clase="texto" hacer=${() => copiar(enlaceInv(j), 'Enlace copiado')}>Copiar enlace<//>`}<//>`;
+}
+function Mesa({ j, yo, accion, invitar }) {
+  const [n, setN] = useState(''); const [ab, setAb] = useState(null); const c = ab && j.comensales.find((x) => x.id === ab);
+  return html`<section><h2>La mesa</h2><ul class="buhos">${j.comensales.map((x) => { const cuerpo = html`<${Mochuelin} color=${x.color} extra=${x.anfitrion ? 0 : undefined} animo=${!x.vinculado ? 'dormido' : x.platos ? 'feliz' : 'normal'}/><span>${x.nombre}</span>
+      <small>${x.id === yo.id ? 'eres tú' : !x.vinculado ? 'aún no ha entrado' : x.platos ? 'trae ' + plural(x.platos, 'plato', 'platos') : 'pensando plato'}</small>`;
+      return html`<li key=${x.id}>${yo.anfitrion && !x.anfitrion ? html`<button onClick=${() => setAb(x.id)}>${cuerpo}</button>` : cuerpo}</li>`; })}</ul>
+    <button class="boton gordo" onClick=${invitar}>Invitar</button>
+    ${yo.anfitrion && html`<form class="sumar" onSubmit=${(e) => { e.preventDefault(); intenta(async () => (await accion('comensal_nuevo', { nombre: n })) && setN('')); }}><input aria-label="Añadir comensal" required maxlength="30" placeholder="Añadir a alguien" value=${n} onInput=${(e) => setN(e.target.value)}/><button class="boton claro">Añadir</button></form>`}
+    ${!esDemo(j.codigo) && html`<${Boton} clase="texto" hacer=${async () => await pregunta('Este enlace es tu llave personal: quien lo tenga entra como tú. Guárdalo solo para ti.', 'Copiar mi llave') && copiar(`${enlaceInv(j)}/llave/${llave(j.codigo)}`, 'Llave copiada. Ábrela en tu otro móvil.')}>Copiar mi llave para otro móvil<//>`}
+    ${c && html`<${Hoja} titulo=${c.nombre} cerrar=${() => setAb(null)}><div class="centro"><${Mochuelin} color=${c.color} clase="guia"/></div>
+      ${c.vinculado && html`<p>Si ha cambiado de móvil, libera su nombre para que pueda volver a elegirlo. No pierde nada.</p><${Boton} clase="gordo" hacer=${async () => { if (await accion('comensal_liberar', { id: c.id })) setAb(null); }}>Liberar su nombre<//>`}
+      ${j.estado === 'abierta' && html`<${Boton} clase="texto" hacer=${async () => { if (await pregunta(`¿Quitar a ${c.nombre}? También se borra lo que haya apuntado.`) && await accion('comensal_quitar', { id: c.id })) setAb(null); }}>Quitar de la mesa<//>`}<//>`}</section>`;
+}
+function Despensa({ j, yo, accion }) {
+  const [t, setT] = useState('');
+  return html`<section><h2>La despensa</h2><p class="flojo">Bebida, hielo, picoteo… Suma a la mesa, pero no entra en el concurso.</p>
+    ${j.estado !== 'terminada' && html`<form class="sumar" onSubmit=${(e) => { e.preventDefault(); intenta(async () => (await accion('aporte_nuevo', { texto: t })) && setT('')); }}><input aria-label="Qué traes" required maxlength="80" placeholder="6 cervezas" value=${t} onInput=${(e) => setT(e.target.value)}/><button class="boton">Traigo esto</button></form>`}
+    ${!j.aportes.length && html`<div class="vacio"><${Mochuelin} animo="dormido"/><p>La despensa está vacía.</p></div>`}
+    <ul class="aportes">${j.aportes.map((a) => { const c = j.comensales.find((x) => x.id === a.comensal); return html`<li key=${a.id} class="entra"><i style=${`background:${PLUMAS[c.color][0]}`}>${c.nombre[0].toUpperCase()}</i><span><b>${a.texto}</b><small>${c.nombre}</small></span>
+      ${(c.id === yo.id || yo.anfitrion) && j.estado !== 'terminada' && html`<button class="quitar" aria-label=${'Quitar ' + a.texto} onClick=${() => intenta(() => accion('aporte_borrar', { id: a.id }))}>✕</button>`}</li>`; })}</ul></section>`;
+}
+function Ajustes({ j, accion, cerrar }) {
+  const local = (f) => { if (!f) return ''; const d = new Date(f); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+  const [d, setD] = useState({ nombre: j.nombre, fecha: local(j.fecha), lugar: j.lugar || '', autoria: j.autoria, votaciones: j.votaciones, votos_anonimos: j.votos_anonimos, un_plato: j.un_plato, orden_modo: j.orden_modo });
+  const set = (x) => setD((a) => ({ ...a, ...x })); const fijo = ['directo', 'terminada'].includes(j.estado);
+  return html`<${Hoja} titulo="Ajustes" cerrar=${cerrar}>${!fijo && html`<${Campo} titulo="Nombre"><input maxlength="60" value=${d.nombre} onInput=${(e) => set({ nombre: e.target.value })}/><//>
+    <${Campo} titulo="Día y hora"><input type="datetime-local" value=${d.fecha} onInput=${(e) => set({ fecha: e.target.value })}/><//><${Campo} titulo="Dónde"><input maxlength="120" value=${d.lugar} onInput=${(e) => set({ lugar: e.target.value })}/><//>
+    <${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${async () => { if (await accion('ajustes', { ...d, fecha: d.fecha ? new Date(d.fecha).toISOString() : '' })) { aviso('Guardado'); cerrar(); } }}>Guardar<//>`}
+    <${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Borrar la jornada para todos? No se puede recuperar.')) { await accion('borrar'); olvidar(j.codigo); ir(''); } }}>Borrar la jornada<//><//>`;
+}
+
+// ══════════ CARTA ══════════
+const Lienzo = ({ j, id, formato, escala, clase }) => {
+  const r = useRef(); const firma = JSON.stringify([j.nombre, j.fecha, j.lugar, j.estado, j.autoria, j.platos.map((p) => [p.id, p.autor])]);
+  useEffect(() => { let v = true; dibujar(j, id, formato, escala).then((l) => { if (v && r.current) r.current.replaceChildren(...l); }); return () => { v = false; }; }, [firma, id, formato]);
+  return html`<div ref=${r} class=${'lienzo ' + (clase || '')} role="img" aria-label=${'Carta con la plantilla ' + plantilla(id).nombre}></div>`;
+};
+function Carta({ j, yo, accion }) {
+  const [ver, setVer] = useState(false); const nombre = j.nombre.normalize('NFD').replace(/[^\w ]/g, '').trim().replace(/ +/g, '-').toLowerCase() || 'carta';
+  const uno = useMemo(() => ({ ...j, platos: j.platos }), [j.rev]);
+  return html`<section class="carta"><h2>La carta</h2>
+    <button class="carta-ver" onClick=${() => setVer(true)} aria-label="Ver la carta en grande"><${Lienzo} j=${uno} id=${j.plantilla} formato=${j.formato} escala=${0.6}/></button>
+    ${yo.anfitrion && html`<div class="formatos" role="group" aria-label="Formato">${Object.entries(FORMATOS).map(([k, [t]]) => html`<button aria-pressed=${j.formato === k} class=${j.formato === k ? 'on' : ''} onClick=${() => intenta(() => accion('carta', { formato: k }))}>${t}</button>`)}</div>
+      <div class="plantillas" role="group" aria-label="Plantillas">${PLANTILLAS.map((t) => html`<button key=${t.id} aria-pressed=${j.plantilla === t.id} class=${j.plantilla === t.id ? 'on' : ''} onClick=${() => intenta(() => accion('carta', { plantilla: t.id }))}><${Lienzo} j=${uno} id=${t.id} formato="a4" escala=${0.2}/><span>${t.nombre}</span></button>`)}</div>`}
+    <div class="fila"><${Boton} hacer=${async () => entregar(await pdf(j, j.plantilla, j.formato), nombre + '.pdf')}>Descargar PDF<//><${Boton} clase="claro" hacer=${async () => entregar(await imagen(j, j.plantilla, j.formato), nombre + '.png')}>Como imagen<//></div>
+    ${ver && html`<${Hoja} titulo=${j.nombre} clase="ancha" cerrar=${() => setVer(false)}><${Lienzo} j=${uno} id=${j.plantilla} formato=${j.formato} escala=${1}/><//>`}</section>`;
+}
+function Musica({ j, yo, accion }) {
+  const c = j.platos.map((p) => p.cancion).filter((x) => x?.id);
+  if (!j.platos.some((p) => p.cancion)) return null;
+  return html`<section class="musica"><h2>La banda sonora</h2><ol>${j.platos.filter((p) => p.cancion).map((p) => html`<li><div class="vinilo mini"><i style=${p.cancion.portada ? `background-image:url("${p.cancion.portada}")` : ''}></i></div><span><b>${p.cancion.titulo || 'Canción de Spotify'}</b><small>${[p.cancion.artista, 'con ' + p.titulo].filter(Boolean).join(' · ')}</small></span>
+      ${p.cancion.id && html`<a class="abrir" href=${spotify.enlace(p.cancion)} target="_blank" rel="noopener" aria-label=${'Abrir ' + p.cancion.titulo + ' en Spotify'}>▶</a>`}</li>`)}</ol>
+    ${j.playlist ? html`<a class="boton" href=${j.playlist} target="_blank" rel="noopener">Abrir la lista en Spotify</a>`
+      : yo.anfitrion && c.length > 0 && (spotify.conectado() ? html`<${Boton} hacer=${async () => { const u = await spotify.crearLista(j.nombre, c); await accion('playlist', { url: u }); aviso('Lista creada en tu Spotify'); }}>Crear la lista en Spotify<//>`
+        : spotify.conCuenta ? html`<${Boton} hacer=${spotify.conectar}>Conectar mi Spotify<//>`
+        : html`<${Boton} clase="claro" hacer=${() => copiar(c.map(spotify.enlace).join('\n'), 'Canciones copiadas. Pégalas en una lista desde Spotify en el ordenador.')}>Copiar las canciones por orden<//>`)}</section>`;
+}
+
+// ══════════ FASES ══════════
+function Preparando({ j, yo, accion }) {
+  const [tab, setTab] = useState('menu'); const [ed, setEd] = useState(null); const [inv, setInv] = useState(() => { const r = guarda.lee('recien') === j.codigo && !esDemo(j.codigo); if (r) guarda.pon('recien', null); return r; });
+  const mios = j.platos.filter((p) => p.mio); const cerrada = j.estado === 'cerrada'; const han = j.comensales.filter((c) => c.platos).length; const faltan = j.comensales.filter((c) => !c.platos);
+  const pend = yo.anfitrion ? j.platos.filter((p) => p.peticion_estado === 'pendiente').length : 0;
+  const mover = (i, s) => { const o = j.platos.map((p) => p.id); [o[i], o[i + s]] = [o[i + s], o[i]]; intenta(() => accion('ordenar', { orden: o })); };
+  const cerrar = async () => {
+    if (faltan.length && !await pregunta(`Aún no traen plato: ${y(faltan.map((c) => c.nombre))}. ¿Cerrar el menú igualmente?`)) return;
+    if (pend && !await pregunta(`Tienes ${plural(pend, 'petición', 'peticiones')} sin responder. ¿Cerrar igualmente?`)) return;
+    await accion('cerrar', { orden: ordenar(j.platos).map((p) => p.id) }); scrollTo(0, 0);
+  };
+  const grupo = (t) => j.platos.filter((p) => p.tipo === t); const mueve = cerrada && yo.anfitrion && j.orden_modo === 'anfitrion' ? mover : null;
+  return html`<main class="jornada">
+    ${tab === 'menu' && html`${yo.anfitrion && html`<${Peticiones} j=${j} accion=${accion}/>`}
+      ${!cerrada && html`<section><h2>El menú se está cocinando</h2>
+        <div class="avance"><i style=${`width:${100 * han / j.comensales.length}%`}></i><span>${han} de ${j.comensales.length} ya traen plato</span></div>
+        ${(!j.un_plato || !mios.length) && html`<button class="boton gordo" onClick=${() => setEd({})}>${mios.length ? 'Añadir otro plato' : 'Añadir mi plato'}</button>`}
+        ${!j.platos.length ? html`<div class="vacio"><${Mochuelin} animo="sorpresa"/><p>Todavía no hay nada en el fuego. ¿Empiezas tú?</p></div>` : html`<ul class="platos">${[...mios, ...j.platos.filter((p) => !p.mio)].map((p) => html`<${TarjetaPlato} key=${p.id} j=${j} p=${p} editar=${setEd}/>`)}</ul>`}
+        ${yo.anfitrion && j.platos.length > 0 && html`<div class="cierre"><p>¿Estamos todos? Al cerrar, ${j.orden_modo === 'sistema' ? 'Mochuelín ordena los platos' : 'ordenas los platos'} y eliges la carta.</p><${Boton} clase="gordo noche" hacer=${cerrar}>Cerrar el menú<//></div>`}</section>`}
+      ${cerrada && html`<section><h2>El menú está servido</h2><p class="flojo">${j.orden_modo === 'sistema' ? 'Orden de Mochuelín: de lo fresco a lo potente, y el dulce al final.' : yo.anfitrion ? 'Mueve los platos con las flechas.' : 'Orden elegido por el anfitrión.'}</p>
+        <ul class="platos ordenados">${j.platos.map((p, i) => html`<${TarjetaPlato} key=${p.id} j=${j} p=${p} n=${i + 1} i=${i} total=${j.platos.length} mover=${mueve}/>`)}</ul></section>
+        <${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j} yo=${yo} accion=${accion}/>
+        ${yo.anfitrion ? html`<div class="cierre"><p>Pulsa cuando estéis todos sentados.</p><${Boton} clase="gordo noche" hacer=${async () => { await accion('empezar'); scrollTo(0, 0); }}>¡Que empiece la jornada!<//><${Boton} clase="texto" hacer=${async () => await pregunta('Se reabre el menú para cambiar platos y se pierde el orden actual. ¿Seguro?') && accion('reabrir')}>Reabrir el menú<//></div>`
+          : html`<div class="vacio"><${Mochuelin} animo="feliz"/><p>Todo listo. Cuando el anfitrión empiece, esta pantalla cobra vida.</p></div>`}`}`}
+    ${tab === 'mesa' && html`<${Mesa} j=${j} yo=${yo} accion=${accion} invitar=${() => setInv(true)}/>`}
+    ${tab === 'despensa' && html`<${Despensa} j=${j} yo=${yo} accion=${accion}/>`}
+    <nav class="tabs" aria-label="Secciones">${[['menu', '🍽️', 'Menú', pend], ['mesa', '🦉', 'Mesa', 0], ['despensa', '🍷', 'Despensa', 0]].map(([k, e, t, b]) => html`<button aria-current=${tab === k ? 'page' : null} class=${tab === k ? 'on' : ''} onClick=${() => { setTab(k); scrollTo(0, 0); }}><i aria-hidden="true">${e}</i>${t}${b > 0 && html`<b class="globo" aria-label=${b + ' pendientes'}>${b}</b>`}</button>`)}</nav>
+    ${ed && html`<${EditarPlato} j=${j} plato=${ed.id ? ed : null} cerrar=${() => setEd(null)} accion=${accion}/>`}${inv && html`<${Invitar} j=${j} cerrar=${() => setInv(false)}/>`}</main>`;
+}
+
+let apiSpotify; // reproductor incrustado de Spotify
+const pideReproductor = () => (apiSpotify ||= new Promise((ok, no) => { window.onSpotifyIframeApiReady = ok; const s = document.createElement('script'); s.src = 'https://open.spotify.com/embed/iframe-api/v1'; s.onerror = () => { apiSpotify = null; no(); }; document.head.append(s); setTimeout(no, 8000); }));
+function Reproductor({ c }) {
+  const caja = useRef(); const [mal, setMal] = useState(false); const cuenta = spotify.conectado();
+  useEffect(() => {
+    if (!c.id || cuenta) return; let v = true, ctl; setMal(false);
+    const d = document.createElement('div'); caja.current.replaceChildren(d);
+    pideReproductor().then((I) => v && I.createController(d, { uri: 'spotify:track:' + c.id, height: 80, width: '100%' }, (k) => { ctl = k; if (!v) return k.destroy(); k.addListener('ready', () => { try { k.play(); } catch { /* el móvil exige tocar el play */ } }); })).catch(() => v && setMal(true));
+    return () => { v = false; try { ctl?.destroy(); } catch { /* ya no está */ } };
+  }, [c.id, cuenta]);
+  if (!c.id) return html`<p class="flojo">Canción de prueba: en una jornada real suena aquí.</p>`;
+  return html`<div class="reproductor">${cuenta ? html`<${Boton} clase="chico claro" hacer=${() => spotify.sonar(c)}>Volver a poner la canción<//>` : html`${!mal && html`<div ref=${caja}></div>`}<a class="boton chico claro" href=${spotify.enlace(c)} target="_blank" rel="noopener">Ponerla entera en Spotify</a>`}</div>`;
+}
+function Directo({ j, yo, accion }) {
+  const i = j.platos.findIndex((p) => p.id === j.plato_actual); const p = j.platos[i]; const sig = j.platos[i + 1];
+  useEffect(() => { let l; const pide = () => document.visibilityState === 'visible' && navigator.wakeLock?.request('screen').then((x) => { l = x; }).catch(() => {}); pide(); document.addEventListener('visibilitychange', pide); return () => { document.removeEventListener('visibilitychange', pide); l?.release(); }; }, []);
+  const servir = async (q) => { await accion('servir', { id: q.id }); scrollTo(0, 0); if (q.cancion?.id && spotify.conectado()) await spotify.sonar(q.cancion); };
+  const votan = p ? j.comensales.filter((c) => c.vinculado).length - 1 : 0; const a = p && autorDe(j, p);
+  const seguir = async () => { if (j.votaciones && p && !p.n_votos && !await pregunta('Este plato no tiene votos. ¿Seguimos igualmente?')) return; if (sig) await servir(sig); else if (await pregunta('¿Terminar la jornada y descubrir el resultado?')) await accion('terminar'); };
+  if (!p) return html`<main class="directo inicio"><${Mochuelin} animo="feliz" clase="grande"/><h1>Se abre el telón</h1><p>${plural(j.platos.length, 'plato', 'platos')}, ${plural(j.platos.filter((x) => x.cancion).length, 'canción', 'canciones')} y mucha hambre.</p>
+    ${yo.anfitrion ? html`${spotify.conCuenta && !spotify.conectado() && html`<${Boton} clase="claro" hacer=${spotify.conectar}>Conectar mi Spotify<//>`}<${Boton} clase="gordo" hacer=${() => servir(j.platos[0])}>Sacar el primer plato<//>` : html`<p class="flojo">Esperando al primer plato…</p>`}</main>`;
+  return html`<main class="directo"><ol class="progreso" aria-label=${`Plato ${i + 1} de ${j.platos.length}`}>${j.platos.map((x, k) => html`<li class=${k < i ? 'hecho' : k === i ? 'ahora' : ''}></li>`)}</ol>
+    <article key=${p.id} class="servido"><p class="ordinal">${p.tipo === 'postre' ? 'Postre' : 'Plato'} ${i + 1} de ${j.platos.length}</p><${Disco} p=${p} codigo=${j.codigo} girando clase="enorme"/>
+      <h1>${p.titulo}</h1>${(a || p.mio) && html`<p class="autor">${p.mio ? 'Es el tuyo. Pon cara de póker.' : 'de ' + a.nombre}</p>`}${p.como_comer && html`<p class="como">${p.como_comer}</p>`}<${Cancion} c=${p.cancion}/></article>
+    ${yo.anfitrion && p.cancion && html`<${Reproductor} c=${p.cancion}/>`}
+    ${j.votando && html`<section class="urna"><h2>¿Cuántos mochuelines?</h2>${p.mio ? html`<p>No vale votarse a uno mismo.</p>` : html`<${Votar} key=${p.id} valor=${p.mi_voto} votar=${(e) => intenta(() => accion('votar', { id: p.id, estrellas: e }))}/>`}
+      <p class="cuenta">${p.n_votos >= votan ? '¡Han votado todos!' : `${p.n_votos} de ${votan} han votado`}</p></section>`}
+    ${!j.votando && j.votaciones && !yo.anfitrion && html`<p class="flojo">${p.n_votos ? 'Votación cerrada. El resultado, al final.' : 'Come tranquilo. La votación se abre enseguida.'}</p>`}
+    ${yo.anfitrion && html`<div class="mandos">${j.votaciones && (j.votando ? html`<${Boton} clase=${p.n_votos >= votan ? 'gordo' : 'claro'} hacer=${() => accion('cerrar_votos')}>Cerrar la votación<//>` : html`<${Boton} clase=${p.n_votos ? 'claro' : 'gordo'} hacer=${() => accion('abrir_votos')}>${p.n_votos ? 'Reabrir la votación' : 'Abrir la votación'}<//>`)}
+      ${!j.votando && html`<${Boton} clase=${!j.votaciones || p.n_votos ? 'gordo' : 'claro'} hacer=${seguir}>${sig ? html`Siguiente: ${sig.titulo}` : 'Terminar la jornada'}<//>`}</div>`}</main>`;
+}
+function Confeti() {
+  const r = useRef();
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const c = r.current, x = c.getContext('2d'); let id, t0; const W = (c.width = innerWidth), H = (c.height = innerHeight); const col = ['#FFCB1F', '#F2452E', '#2F8F83', '#FFB9CC', '#fff', '#4F6BD8'];
+    const p = Array.from({ length: 130 }, (_, i) => ({ x: Math.random() * W, y: -Math.random() * H, v: 90 + Math.random() * 160, g: Math.random() * 6, w: 7 + Math.random() * 8, c: col[i % 6], pluma: i % 3 === 0 }));
+    const f = (t) => { t0 ??= t; const s = (t - t0) / 1000; x.clearRect(0, 0, W, H); for (const q of p) { const yy = q.y + q.v * s; if (yy > H + 20) continue; x.save(); x.translate(q.x + Math.sin(s * 2 + q.g) * 26, yy); x.rotate(q.g + s * 2.4); x.fillStyle = q.c; if (q.pluma) { x.beginPath(); x.ellipse(0, 0, q.w * 1.3, q.w * 0.4, 0, 0, 7); x.fill(); } else x.fillRect(-q.w / 2, -q.w / 4, q.w, q.w / 2 * Math.abs(Math.cos(s * 5 + q.g)) + 1); x.restore(); } if (s < 14) id = requestAnimationFrame(f); else x.clearRect(0, 0, W, H); };
+    const e = setTimeout(() => { id = requestAnimationFrame(f); }, 4200); return () => { clearTimeout(e); cancelAnimationFrame(id); };
+  }, []);
+  return html`<canvas ref=${r} class="confeti" aria-hidden="true"></canvas>`;
+}
+function Final({ j, yo, accion }) {
+  const cl = useMemo(() => clasificar(j.platos), [j.rev]); const podio = cl.slice(0, 3); const nom = (p) => autorDe(j, p)?.nombre || (p.mio ? 'Tú' : 'Autor secreto'); const orden = [podio[1], podio[0], podio[2]];
+  const gana = cl.filter((p) => p.puesto === 1);
+  if (!j.votaciones || !cl.length) return html`<main class="final"><${Mochuelin} animo="feliz" clase="grande"/><h1>¡Qué noche!</h1><p>${plural(j.platos.length, 'plato', 'platos')} y ninguna sobra. Gracias por venir.</p><${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j} yo=${yo} accion=${accion}/></main>`;
+  return html`<main class="final"><${Confeti}/><h1>Recuento de mochuelines</h1>
+    <div class="podio">${orden.map((p, k) => p ? html`<div key=${p.id} class=${`cajon c${[2, 1, 3][k]}`}><div class="sube"><div class="gana">${p.autor ? html`<${Mochuelin} color=${autorDe(j, p).color} extra=${autorDe(j, p).anfitrion ? 0 : undefined} animo="feliz"/>` : html`<${Disco} p=${{ ...p, cancion: null }} codigo=${j.codigo}/>`}</div><b>${nom(p)}</b><small>${p.titulo}</small></div><div class="bloque"><strong>${p.puesto}º</strong></div></div>` : html`<div class="cajon"></div>`)}</div>
+    <p class="veredicto">${gana.length > 1 ? html`Empate en lo más alto: <b>${y(gana.map((p) => p.titulo))}</b>` : html`Gana <b>${gana[0].titulo}</b>, de ${nom(gana[0])}`}</p>
+    <section class="tabla"><h2>Todos los platos</h2><ol>${cl.map((p) => html`<li><span class="puesto">${p.puesto}</span><div><b>${p.titulo}</b><small>${nom(p)}</small><${Estrellas} n=${p.media}/> <em>${String(p.media).replace('.', ',')}</em>
+      ${p.votos && html`<p class="votos">${p.votos.map((v) => `${j.comensales.find((c) => c.id === v.c)?.nombre} ${v.e}`).join(' · ')}</p>`}</div></li>`)}</ol></section>
+    <${Boton} clase="gordo" hacer=${() => compartir(`«${j.nombre}» ya tiene podio:\n${podio.map((p) => `${['🥇', '🥈', '🥉'][p.puesto - 1]} ${p.titulo}, de ${nom(p)} (${String(p.media).replace('.', ',')})`).join('\n')}`)}>Presumir del podio<//>
+    <${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j} yo=${yo} accion=${accion}/><button class="boton texto" onClick=${() => ir('nueva')}>Montar otra jornada</button></main>`;
+}
+
+// ══════════ JORNADA ══════════
+function Jornada({ codigo }) {
+  const [j, setJ] = useState(null); const [err, setErr] = useState(null); const [aj, setAj] = useState(false); const rev = useRef(null); const sinRed = useRef(0);
+  // Una respuesta lenta nunca pisa a otra más nueva
+  const pon = useCallback((d) => { if (d && !d.borrada && (d.invitacion || rev.current === null || d.rev >= rev.current)) { rev.current = d.invitacion ? null : d.rev; setJ(d); } }, []);
+  useEffect(() => {
+    let v = true, t; const vuelta = async () => {
+      clearTimeout(t); let d; try { if (document.visibilityState === 'visible') { d = await api(codigo).ver(codigo, llave(codigo), rev.current); if (!v) return; if (d) pon(d); if (sinRed.current > 1) aviso('Conexión recuperada'); sinRed.current = 0; } }
+      catch (e) { if (!v) return; if (e.nuestro) { setErr(e.message); return; } if (++sinRed.current === 2) aviso('Sin conexión. Lo sigo intentando.', true); }
+      const vivo = estado.current === 'directo'; t = setTimeout(vuelta, Math.min(20000, (esDemo(codigo) ? 700 : vivo ? 2500 : 6000) * (1 + sinRed.current))); };
+    vuelta(); const vis = () => document.visibilityState === 'visible' && vuelta(); document.addEventListener('visibilitychange', vis);
+    return () => { v = false; clearTimeout(t); document.removeEventListener('visibilitychange', vis); };
+  }, [codigo]);
+  const estado = useRef(); estado.current = j?.estado;
+  useEffect(() => { document.body.dataset.fase = j && !j.invitacion ? (j.estado === 'directo' ? 'noche' : j.estado === 'terminada' ? 'fiesta' : 'dia') : 'dia'; if (j) document.title = j.nombre + ' · Mochuelín'; return () => { document.body.dataset.fase = 'dia'; document.title = 'Mochuelín · Cenas con banda sonora'; }; }, [j?.estado, j?.nombre]);
+  useEffect(() => { document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--fondo').trim()); }, [j?.estado]);
+  const accion = useCallback(async (a, d) => { const r = await api(codigo).accion(codigo, llave(codigo), a, d); pon(r); return r; }, [codigo]);
+  if (err) return html`<main class="nada"><${Mochuelin} animo="dormido" clase="grande"/><h1>${err}</h1><button class="boton" onClick=${() => { olvidar(codigo); ir(''); }}>Volver al inicio</button></main>`;
+  if (!j) return html`<main class="nada"><${Mochuelin} animo="normal" clase="grande"/><p>Poniendo la mesa…</p></main>`;
+  if (j.invitacion) return html`<${Invitacion} j=${j} entrar=${pon}/>`;
+  const yo = j.comensales.find((c) => c.id === j.yo); const Fase = { abierta: Preparando, cerrada: Preparando, directo: Directo, terminada: Final }[j.estado];
+  const dias = j.fecha && Math.ceil((new Date(j.fecha).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+  return html`<header class="cabecera"><a href="#/" aria-label="Inicio">←</a><div><b>${j.nombre}</b>${j.estado !== 'directo' && html`<small>${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`, dias > 0 && j.estado !== 'terminada' && (dias === 1 ? '¡mañana!' : `faltan ${dias} días`), dias === 0 && j.fecha && '¡es hoy!', j.lugar].filter(Boolean).join(' · ')}</small>`}</div>
+    ${yo.anfitrion && html`<button aria-label="Ajustes" onClick=${() => setAj(true)}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>`}</header>
+    <${Fase} key=${j.estado === 'cerrada' ? 'abierta' : j.estado} j=${j} yo=${yo} accion=${accion}/>${aj && html`<${Ajustes} j=${j} accion=${accion} cerrar=${() => setAj(false)}/>`}`;
+}
+
+// ══════════ RUTAS ══════════
+function App() {
+  const [h, setH] = useState(location.hash);
+  useEffect(() => { const f = () => { setH(location.hash); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  const [, r, c, l, tok] = h.split('/');
+  if (r === 'j' && l === 'llave' && tok) return html`<${Llave} codigo=${c} token=${tok}/>`;
+  return html`${r === 'nueva' ? html`<${Crear}/>` : r === 'j' && c ? html`<${Jornada} key=${c} codigo=${c.toLowerCase()}/>` : html`<${Portada}/>`}<${Preguntas}/><${Avisos}/>`;
+}
+function Llave({ codigo, token }) {
+  const [e, setE] = useState(null);
+  useEffect(() => { api(codigo).ver(codigo, token).then((j) => { if (j.invitacion) setE('Esta llave ya no abre nada.'); else recordar(codigo, token, j); if (!j.invitacion) location.replace('#/j/' + codigo); }).catch((x) => setE(x.message)); }, []);
+  return html`<main class="nada"><${Mochuelin} animo=${e ? 'dormido' : 'normal'} clase="grande"/><p>${e || 'Abriendo…'}</p>${e && html`<a class="boton" href="#/">Inicio</a>`}</main>`;
+}
+
+document.body.dataset.fase = 'dia';
+const arranca = () => render(html`<${App}/>`, document.getElementById('app'));
+spotify.vueltaDeSpotify().catch((e) => setTimeout(() => aviso(e.message, true), 300)).finally(arranca);

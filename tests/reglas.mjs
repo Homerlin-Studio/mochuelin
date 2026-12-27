@@ -1,0 +1,38 @@
+// Comprueba en el servidor las reglas que no pueden depender del navegador.
+import assert from 'node:assert/strict';
+const U = 'http://localhost:8090/rest/v1/rpc/';
+const f = async (fn, a) => { const r = await fetch(U + fn, { method: 'POST', body: JSON.stringify(a) }); const d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.message), { code: d.code }); return d; };
+const no = (p, re) => assert.rejects(p, (e) => { assert.match(e.message, re); return true; });
+const ok = (t) => console.log('✓', t);
+const jornada = async (x = {}) => { const h = await f('jg_crear', { datos: { nombre: 'Prueba', anfitrion: 'Ana', comensales: ['Bea', 'Ciro', 'bea', ' '], autoria: 'final', votaciones: true, votos_anonimos: true, un_plato: true, orden_modo: 'sistema', ...x } });
+  const c = h.codigo; const ac = (t) => (accion, datos = {}) => f('jg_accion', { codigo: c, token: t, accion, datos }); return { c, h, A: ac(h.token), ac }; };
+const P = (t, x = {}) => ({ tipo: 'principal', titulo: t, categoria: 'mar', cancion: { id: 'x', titulo: 'y' }, ...x });
+
+const { c, h, A, ac } = await jornada();
+assert.equal(h.jornada.comensales.length, 3); ok('nombres repetidos y vacíos se ignoran');
+const inv = await f('jg_ver', { codigo: c.toUpperCase() }); assert.ok(inv.invitacion && !inv.platos && !JSON.stringify(inv).includes('token')); ok('sin llave solo se ve la lista de nombres');
+const id = (n) => inv.comensales.find((x) => x.nombre === n).id;
+const carrera = await Promise.allSettled([1, 2, 3, 4].map(() => f('jg_entrar', { codigo: c, comensal: id('Bea') }))); assert.equal(carrera.filter((x) => x.status === 'fulfilled').length, 1); ok('cuatro móviles a la vez: solo uno se queda el nombre');
+const B = ac(carrera.find((x) => x.status === 'fulfilled').value.token); const tb = carrera.find((x) => x.status === 'fulfilled').value.token;
+const C = ac((await f('jg_entrar', { codigo: c, comensal: id('Ciro') })).token);
+await no(f('jg_entrar', { codigo: c, comensal: id('Ana') }), /ya lo ha cogido/); await no(f('jg_entrar', { codigo: c, nombre: 'ANA' }), /Ya hay alguien/);
+const D = ac((await f('jg_entrar', { codigo: c, nombre: 'Dora' })).token); ok('quien no está en la lista se crea');
+for (const a of ['cerrar', 'empezar', 'servir', 'ajustes', 'terminar', 'borrar', 'comensal_quitar', 'comensal_liberar', 'peticion_responder', 'abrir_votos', 'cerrar_votos', 'reabrir', 'ordenar', 'carta', 'playlist', 'comensal_nuevo']) await no(B(a, {}), /anfitrión/); ok('un invitado no puede hacer nada del anfitrión');
+await no(ac('mala')('votar'), /vinculado/);
+let v = await B('plato_guardar', P('Mejillón', { peticion: 'horno', foto: 'data:image/jpeg;base64,AAAA' })); const pb = v.platos[0]; await no(B('plato_guardar', P('Otro')), /un solo plato/); ok('límite de un plato por persona');
+await no(C('plato_guardar', P('Hack', { id: pb.id })), /no es tuyo/); await C('plato_borrar', { id: pb.id });
+v = await C('plato_guardar', P('Flan', { tipo: 'postre' })); const pm = v.platos.find((p) => p.titulo === 'Mejillón'); assert.ok(pm && pm.autor === null && pm.peticion === null && !('comensal' in pm)); ok('autor y petición ocultos para los demás, y nadie toca platos ajenos');
+v = await A('plato_guardar', P('Arroz')); assert.equal(v.platos.find((p) => p.titulo === 'Mejillón').peticion, 'horno'); assert.equal(v.platos.find((p) => p.titulo === 'Mejillón').autor, null);
+await no(A('peticion_responder', { id: pb.id, ok: false }), /problema/); await A('peticion_responder', { id: pb.id, ok: false, respuesta: 'El horno está roto' });
+v = await f('jg_ver', { codigo: c, token: tb }); assert.equal(v.platos.find((p) => p.mio).peticion_respuesta, 'El horno está roto'); ok('petición, respuesta y motivo'); assert.equal(await f('jg_ver', { codigo: c, token: tb, rev: v.rev }), null);
+v = await B('plato_guardar', P('Mejillón', { id: pb.id, peticion: 'sartén' })); assert.equal(v.platos.find((p) => p.mio).peticion_estado, 'pendiente'); assert.ok(v.platos.find((p) => p.mio).foto); ok('cambiar la petición la vuelve a dejar pendiente; la foto se conserva');
+assert.equal(await f('jg_foto', { codigo: c, token: tb, foto: pb.foto }), 'data:image/jpeg;base64,AAAA'); assert.equal(await f('jg_foto', { codigo: c, token: 'x', foto: pb.foto }), null);
+await assert.rejects(B('plato_guardar', P('M', { id: pb.id, foto: 'data:image/svg+xml;base64,AAAA' }))); ok('fotos solo con llave y solo de imagen');
+await D('aporte_nuevo', { texto: '6 cervezas' });
+await no(A('cerrar', { orden: [pb.id] }), /cambiar los platos/); const o = v.platos.map((p) => p.id); await A('cerrar', { orden: o }); await no(B('plato_borrar', { id: pb.id }), /cerrado/); ok('menú cerrado, platos fijos');
+await A('empezar'); await A('servir', { id: pb.id }); await no(C('votar', { id: pb.id, estrellas: 5 }), /cerrada/); await A('abrir_votos'); await no(B('votar', { id: pb.id, estrellas: 5 }), /uno mismo/); await assert.rejects(C('votar', { id: pb.id, estrellas: 6 }));
+await Promise.all([C('votar', { id: pb.id, estrellas: 2 }), D('votar', { id: pb.id, estrellas: 4 }), A('votar', { id: pb.id, estrellas: 5 })]); v = await C('votar', { id: pb.id, estrellas: 5 }); let q = v.platos.find((p) => p.id === pb.id); assert.equal(q.n_votos, 3); assert.equal(q.mi_voto, 5); assert.equal(q.media, null); ok('votos a la vez, cambio de voto, sin autovoto y media oculta hasta el final');
+v = await A('terminar'); q = v.platos.find((p) => p.id === pb.id); assert.equal(q.media, 4.67); assert.equal(q.cincos, 2); assert.equal(q.votos, null); assert.equal(q.autor, id('Bea')); ok('al terminar: media, autor descubierto y votos secretos ocultos');
+const s = await jornada({ autoria: 'secreto', votos_anonimos: false }); await s.A('plato_guardar', P('X')); const t = (await f('jg_entrar', { codigo: s.c, nombre: 'Zoe' })).token; const Z = s.ac(t); v = await Z('aporte_nuevo', { texto: 'hielo' }); await s.A('cerrar', { orden: [v.platos[0].id] }); await s.A('empezar'); await s.A('servir', { id: v.platos[0].id }); await s.A('abrir_votos'); await Z('votar', { id: v.platos[0].id, estrellas: 3 }); await s.A('terminar'); v = await f('jg_ver', { codigo: s.c, token: t }); assert.equal(v.platos[0].autor, null); assert.equal(v.platos[0].votos[0].e, 3); ok('modo «nunca»: el autor no se revela; votos públicos sí');
+const z = v.comensales.find((x) => x.nombre === 'Zoe').id; await s.A('comensal_liberar', { id: z }); await no(Z('aporte_nuevo', { texto: 'a' }), /vinculado/); await f('jg_entrar', { codigo: s.c, comensal: z }); ok('liberar un nombre para cambiar de móvil');
+await s.A('borrar'); await no(f('jg_ver', { codigo: s.c }), /No encontramos/); await A('borrar'); ok('borrar'); 
