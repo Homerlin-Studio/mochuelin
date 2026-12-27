@@ -57,7 +57,7 @@ export function Estrella({ llena = 1, clase = '' }) {
     <path d="M27 41q12-5 21 4M73 41q-12-5-21 4" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
     <path d="M45 60h10l-5 9z" fill="#F2452E" stroke="#2A1533" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
 }
-export const Estrellas = ({ n }) => html`<span class="estrellas" role="img" aria-label=${`${String(n).replace('.', ',')} de 5 mochuelines`}>
+export const Estrellas = ({ n }) => html`<span class="estrellas" role="img" aria-label=${`${String(n).replace('.', ',')} de 5 estrellas Mochuelín`}>
   ${[1, 2, 3, 4, 5].map((i) => html`<${Estrella} llena=${Math.max(0, Math.min(1, n - i + 1))}/>`)}</span>`;
 
 const FRASE = ['', 'Se le perdona', 'Se deja comer', 'Muy rico', 'Qué barbaridad', 'De chuparse las plumas'];
@@ -67,5 +67,5 @@ export function Votar({ valor, votar }) {
   return html`<div class="votar" role="radiogroup" aria-label="Tu voto">
     <div class="votar-fila">${[1, 2, 3, 4, 5].map((i) => html`<button type="button" role="radio" aria-checked=${v === i} aria-label=${`${i} de 5: ${FRASE[i]}`}
       class=${i <= v ? 'on' : ''} style=${`--i:${i}`} onClick=${() => { setV(i); navigator.vibrate?.(20); votar(i); }}><${Estrella} key=${i <= v} llena=${i <= v ? 1 : 0}/></button>`)}</div>
-    <p class="votar-frase" aria-live="polite">${v ? FRASE[v] : 'Despierta a los mochuelines'}</p></div>`;
+    <p class="votar-frase" aria-live="polite">${v ? FRASE[v] : 'Reparte tus estrellas Mochuelín'}</p></div>`;
 }

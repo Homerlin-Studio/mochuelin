@@ -68,9 +68,9 @@ function Ubicacion({ v, pon }) {
 }
 const Llegar = ({ j }) => j.mapa && html`<a class="llegar" href=${enMaps(j.mapa)} target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 22s7-7.2 7-12.5A7 7 0 0 0 5 9.5C5 14.8 12 22 12 22z" fill="#E63B24"/><circle cx="12" cy="9.5" r="2.7" fill="#fff"/></svg><span><b>Cómo llegar</b><small>${esTexto(j.mapa) ? j.mapa : j.lugar || 'Abrir en Google Maps'}</small></span></a>`;
 
-async function compartir(texto, url, titulo) {
+async function compartir(texto, url, titulo, ok = 'Copiado. Pégalo en el grupo.') {
   if (navigator.share) { try { await navigator.share({ title: titulo, text: texto, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  await copiar(url ? `${texto} ${url}` : texto, 'Copiado. Pégalo en el grupo.');
+  await copiar(url ? `${texto} ${url}` : texto, ok);
 }
 async function copiar(t, ok = 'Copiado') {
   try { await navigator.clipboard.writeText(t); aviso(ok); } catch { aviso('No he podido copiar. Mantén pulsado el texto para copiarlo.', true); }
@@ -122,7 +122,7 @@ function Portada() {
 function Reglas({ d, set }) {
   return html`<${Opciones} titulo="¿Se sabe de quién es cada plato?" valor=${d.autoria} cambia=${(v) => set({ autoria: v })} lista=${[
       ['nombre', 'Sí, con su nombre'], ['final', 'Sorpresa', 'Los autores se descubren al terminar'], ['secreto', 'Nunca', 'Platos anónimos para siempre']]}/>
-    <${Interruptor} si=${d.votaciones} cambia=${(v) => set({ votaciones: v })} titulo="Concurso con votaciones" nota="Cada plato se vota de 1 a 5 mochuelines"/>
+    <${Interruptor} si=${d.votaciones} cambia=${(v) => set({ votaciones: v })} titulo="Concurso con votaciones" nota="Cada plato recibe de 1 a 5 estrellas Mochuelín"/>
     ${d.votaciones && html`<${Interruptor} si=${d.votos_anonimos} cambia=${(v) => set({ votos_anonimos: v })} titulo="Votos secretos" nota=${d.votos_anonimos ? 'Nadie sabrá quién votó qué' : 'Al final se ve quién votó qué'}/>`}
     <${Interruptor} si=${d.un_plato} cambia=${(v) => set({ un_plato: v })} titulo="Un solo plato por persona" nota=${d.un_plato ? null : 'Ahora cada uno trae los que quiera'}/>
     <${Opciones} titulo="¿Quién ordena el menú?" valor=${d.orden_modo} cambia=${(v) => set({ orden_modo: v })} lista=${[
@@ -239,12 +239,15 @@ function Peticiones({ j, accion }) {
     ${hechas.length > 0 && html`<details><summary>${plural(hechas.length, 'respondida', 'respondidas')}</summary><ul>${hechas.map((p) => html`<li>${p.peticion_estado === 'ok' ? '✓' : '✕'} ${p.peticion} <small>${p.titulo}</small> <button class="enlace" onClick=${() => intenta(async () => { if (p.peticion_estado !== 'ok') return accion('peticion_responder', { id: p.id, ok: true }); const r = await pregunta(`¿Qué problema hay con «${p.peticion}»?`, 'Enviar', 'Cuéntaselo'); return r && accion('peticion_responder', { id: p.id, ok: false, respuesta: r }); })}>cambiar</button></li>`)}</ul></details>`}</section>`;
 }
 const enlaceInv = (j) => `${location.origin}${location.pathname}#/j/${j.codigo}`;
+// Sin registro, la llave es lo único que devuelve a cada uno a su sitio si pierde los datos del navegador.
+const GuardarLlave = ({ j }) => !esDemo(j.codigo) && html`<${Boton} clase="texto" hacer=${async () => await pregunta('Esta llave te devuelve a tu sitio si cambias de móvil o se borran los datos del navegador. Quien la tenga entra como tú: guárdala solo para ti.', 'Guardar mi llave') && compartir('Mi llave personal de «' + j.nombre + '» en Mochuelín:', `${enlaceInv(j)}/llave/${llave(j.codigo)}`, 'Mi llave de Mochuelín', 'Llave copiada. Guárdala en tus notas.')}>Guardar mi llave<//>`;
 function Invitar({ j, cerrar }) {
   const qr = useMemo(() => { const q = qrcode(0, 'M'); q.addData(enlaceInv(j)); q.make(); return q.createSvgTag({ scalable: true, margin: 2 }); }, []);
   return html`<${Hoja} titulo="Invita a la mesa" cerrar=${cerrar}>${esDemo(j.codigo) ? html`<div class="centro"><${Mochuelin} animo="sorpresa" clase="guia"/><p>Esta jornada es de prueba y vive solo en este móvil. Tus amigos de mentira se apuntan solos.</p></div>` : html`
     <p>Mándalo al grupo. Cada uno toca su nombre y ya está dentro.</p><div class="qr" dangerouslySetInnerHTML=${{ __html: qr }}></div>
     <${Boton} clase="gordo" hacer=${() => compartir(`Te invito a «${j.nombre}». Elige quién eres, apunta tu plato y ponle canción:`, enlaceInv(j), j.nombre)}>Compartir invitación<//>
-    <${Boton} clase="texto" hacer=${() => copiar(enlaceInv(j), 'Enlace copiado')}>Copiar enlace<//>`}<//>`;
+    <${Boton} clase="texto" hacer=${() => copiar(enlaceInv(j), 'Enlace copiado')}>Copiar enlace<//>
+    ${j.comensales.find((c) => c.id === j.yo)?.anfitrion && html`<div class="guarda-llave"><p><b>Eres el anfitrión: guarda tu llave.</b> No hay contraseñas. Con ella recuperas la jornada desde cualquier móvil.</p><${GuardarLlave} j=${j}/></div>`}`}<//>`;
 }
 function Mesa({ j, yo, accion, invitar }) {
   const [n, setN] = useState(''); const [ab, setAb] = useState(null); const c = ab && j.comensales.find((x) => x.id === ab);
@@ -253,7 +256,7 @@ function Mesa({ j, yo, accion, invitar }) {
       return html`<li key=${x.id}>${yo.anfitrion && !x.anfitrion ? html`<button onClick=${() => setAb(x.id)}>${cuerpo}</button>` : cuerpo}</li>`; })}</ul>
     <button class="boton gordo" onClick=${invitar}>Invitar</button>
     ${yo.anfitrion && html`<form class="sumar" onSubmit=${(e) => { e.preventDefault(); intenta(async () => (await accion('comensal_nuevo', { nombre: n })) && setN('')); }}><input aria-label="Añadir comensal" required maxlength="30" placeholder="Añadir a alguien" value=${n} onInput=${(e) => setN(e.target.value)}/><button class="boton claro">Añadir</button></form>`}
-    ${!esDemo(j.codigo) && html`<${Boton} clase="texto" hacer=${async () => await pregunta('Este enlace es tu llave personal: quien lo tenga entra como tú. Guárdalo solo para ti.', 'Copiar mi llave') && copiar(`${enlaceInv(j)}/llave/${llave(j.codigo)}`, 'Llave copiada. Ábrela en tu otro móvil.')}>Copiar mi llave para otro móvil<//>`}
+    <${GuardarLlave} j=${j}/>
     ${c && html`<${Hoja} titulo=${c.nombre} cerrar=${() => setAb(null)}><div class="centro"><${Mochuelin} color=${c.color} clase="guia"/></div>
       ${c.vinculado && html`<p>Si ha cambiado de móvil, libera su nombre para que pueda volver a elegirlo. No pierde nada.</p><${Boton} clase="gordo" hacer=${async () => { if (await accion('comensal_liberar', { id: c.id })) setAb(null); }}>Liberar su nombre<//>`}
       ${j.estado === 'abierta' && html`<${Boton} clase="texto" hacer=${async () => { if (await pregunta(`¿Quitar a ${c.nombre}? También se borra lo que haya apuntado.`) && await accion('comensal_quitar', { id: c.id })) setAb(null); }}>Quitar de la mesa<//>`}<//>`}</section>`;
@@ -347,7 +350,7 @@ function Directo({ j, yo, accion }) {
     <article key=${p.id} class="servido"><p class="ordinal">${p.tipo === 'postre' ? 'Postre' : 'Plato'} ${i + 1} de ${j.platos.length}</p><${Disco} p=${p} codigo=${j.codigo} girando=${!yo.anfitrion || !p.cancion?.yt || suena} clase="enorme"/>
       <h1>${p.titulo}</h1>${(a || p.mio) && html`<p class="autor">${p.mio ? 'Es el tuyo. Pon cara de póker.' : 'de ' + a.nombre}</p>`}${p.como_comer && html`<p class="como">${p.como_comer}</p>`}<${Cancion} c=${p.cancion}/></article>
     ${yo.anfitrion && p.cancion && (p.cancion.yt ? html`<${Reproductor} key=${p.id} ids=${[p.cancion.yt]} estado=${setSuena}/>` : esDemo(j.codigo) ? html`<p class="flojo">Canción de mentira: en una jornada real se pone aquí.</p>` : null)}
-    ${j.votando && html`<section class="urna"><h2>¿Cuántos mochuelines?</h2>${p.mio ? html`<p>No vale votarse a uno mismo.</p>` : html`<${Votar} key=${p.id} valor=${p.mi_voto} votar=${(e) => intenta(() => accion('votar', { id: p.id, estrellas: e }))}/>`}
+    ${j.votando && html`<section class="urna"><h2>¿Cuántas estrellas Mochuelín?</h2>${p.mio ? html`<p>No vale votarse a uno mismo.</p>` : html`<${Votar} key=${p.id} valor=${p.mi_voto} votar=${(e) => intenta(() => accion('votar', { id: p.id, estrellas: e }))}/>`}
       <p class="cuenta">${p.n_votos >= votan ? '¡Han votado todos!' : `${p.n_votos} de ${votan} han votado`}</p></section>`}
     ${!j.votando && j.votaciones && !yo.anfitrion && html`<p class="flojo">${p.n_votos ? 'Votación cerrada. El resultado, al final.' : 'Come tranquilo. La votación se abre enseguida.'}</p>`}
     ${yo.anfitrion && html`<div class="mandos">${j.votaciones && (j.votando ? html`<${Boton} clase=${p.n_votos >= votan ? 'gordo' : 'claro'} hacer=${() => accion('cerrar_votos')}>Cerrar la votación<//>` : html`<${Boton} clase=${p.n_votos ? 'claro' : 'gordo'} hacer=${() => accion('abrir_votos')}>${p.n_votos ? 'Reabrir la votación' : 'Abrir la votación'}<//>`)}
@@ -367,7 +370,7 @@ function Final({ j, yo, accion }) {
   const cl = useMemo(() => clasificar(j.platos), [j.rev]); const podio = cl.slice(0, 3); const nom = (p) => autorDe(j, p)?.nombre || (p.mio ? 'Tú' : 'Autor secreto'); const orden = [podio[1], podio[0], podio[2]];
   const gana = cl.filter((p) => p.puesto === 1);
   if (!j.votaciones || !cl.length) return html`<main class="final"><${Mochuelin} animo="feliz" clase="grande"/><h1>¡Qué noche!</h1><p>${plural(j.platos.length, 'plato', 'platos')} y ninguna sobra. Gracias por venir.</p><${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j}/></main>`;
-  return html`<main class="final"><${Confeti}/><h1>Recuento de mochuelines</h1>
+  return html`<main class="final"><${Confeti}/><h1>Las estrellas Mochuelín</h1>
     <div class="podio">${orden.map((p, k) => p ? html`<div key=${p.id} class=${`cajon c${[2, 1, 3][k]}`}><div class="sube"><div class="gana">${p.autor ? html`<${Mochuelin} color=${autorDe(j, p).color} extra=${autorDe(j, p).anfitrion ? 0 : undefined} animo="feliz"/>` : html`<${Disco} p=${{ ...p, cancion: null }} codigo=${j.codigo}/>`}</div><b>${nom(p)}</b><small>${p.titulo}</small></div><div class="bloque"><strong>${p.puesto}º</strong></div></div>` : html`<div class="cajon"></div>`)}</div>
     <p class="veredicto">${gana.length > 1 ? html`Empate en lo más alto: <b>${y(gana.map((p) => p.titulo))}</b>` : html`Gana <b>${gana[0].titulo}</b>, de ${nom(gana[0])}`}</p>
     <section class="tabla"><h2>Todos los platos</h2><ol>${cl.map((p) => html`<li><span class="puesto">${p.puesto}</span><div><b>${p.titulo}</b><small>${nom(p)}</small><${Estrellas} n=${p.media}/> <em>${String(p.media).replace('.', ',')}</em>
