@@ -4,7 +4,7 @@ import { api, hayServidor, esDemo, guarda, misJornadas, recordar, olvidar, llave
 import { Mochuelin, Estrellas, Votar, PLUMAS } from './mochuelin.js';
 import { CATEGORIAS, adivinar, categoria, ordenar, clasificar } from './orden.js';
 import { PLANTILLAS, FORMATOS, plantilla, dibujar, pdf, imagen } from './carta.js';
-import * as spotify from './spotify.js';
+import * as musica from './musica.js';
 
 const ir = (r) => { location.hash = '#/' + r; };
 const cx = (...a) => a.filter(Boolean).join(' ');
@@ -90,7 +90,7 @@ function Disco({ p, codigo, girando, clase = '' }) {
     ${p.cancion && html`<div class="vinilo"><i style=${p.cancion.portada ? `background-image:url("${p.cancion.portada}")` : ''}></i></div>`}
     <div class="plato"><div class="comida" style=${foto ? `background-image:url("${foto}")` : ''}>${!foto && html`<span>${emoji}</span>`}</div></div></div>`;
 }
-const Cancion = ({ c }) => c && html`<p class="cancion"><span aria-hidden="true">♪</span> ${[c.titulo || 'Canción de Spotify', c.artista].filter(Boolean).join(', ')}</p>`;
+const Cancion = ({ c }) => c && html`<p class="cancion"><span aria-hidden="true">♪</span> ${[c.titulo || 'Canción sin título', c.artista].filter(Boolean).join(', ')}</p>`;
 const autorDe = (j, p) => (p.autor ? j.comensales.find((c) => c.id === p.autor) : null);
 
 // ══════════ PORTADA ══════════
@@ -112,6 +112,7 @@ function Portada() {
     ${!hayServidor && html`<p class="flojo">Versión de prueba: tus invitados son de mentira y todo se queda en este móvil.</p>`}
     ${mias.length > 0 && html`<section class="mias"><h2>Tus jornadas</h2>${mias.map((m) => html`<a class="mia" href=${'#/j/' + m.codigo}>
       <${Mochuelin} color=${m.anfitrion ? 0 : 1}/><span><b>${m.nombre}</b><small>${[m.fecha && fechaLarga(m.fecha), m.anfitrion ? 'eres anfitrión' : 'invitado', m.codigo.startsWith('prueba') && 'de prueba'].filter(Boolean).join(' · ')}</small></span></a>`)}</section>`}
+    <p class="legal"><a href="#/privacidad">Privacidad y condiciones</a></p>
   </main>`;
 }
 
@@ -151,7 +152,7 @@ function Crear() {
         ${d.comensales.map((c, i) => html`<li key=${c} class="entra"><${Mochuelin} color=${(i + 1) % 8}/><span>${c}</span><button type="button" class="quitar" aria-label=${'Quitar a ' + c} onClick=${() => set({ comensales: d.comensales.filter((x) => x !== c) })}>✕</button></li>`)}</ul>
       <p class="flojo">Si falta alguien, podrá apuntarse solo desde la invitación.</p>
       <button type="button" class="boton gordo" onClick=${() => sumar() && sigue()}>Siguiente</button></form>`}
-    ${paso === 2 && html`<div><h1>Las reglas de la casa</h1><${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${crear}>Poner la mesa<//></div>`}
+    ${paso === 2 && html`<div><h1>Las reglas de la casa</h1><${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${crear}>Poner la mesa<//><${Legal}/></div>`}
     </div></main>`;
 }
 
@@ -168,6 +169,7 @@ function Invitacion({ j, entrar }) {
       <li><button class=${nuevo !== null ? 'on' : ''} onClick=${() => { setNuevo(''); setQuien(null); }}><b class="mas" aria-hidden="true">+</b><span>No estoy</span></button></li></ul>
     ${nuevo !== null && html`<${Campo} titulo="¿Cómo te llamas?"><input maxlength="30" ref=${(n) => n && !n.dataset.f && (n.dataset.f = 1, n.focus())} value=${nuevo} onInput=${(e) => setNuevo(e.target.value)}/><//>`}
     ${(quien || nuevo !== null) && html`<div class="pie"><${Boton} clase="gordo" disabled=${!quien && !nuevo.trim()} hacer=${() => ok(quien?.id ?? null, quien ? null : nuevo)}>${quien ? `Soy ${quien.nombre}` : 'Sentarme a la mesa'}<//></div>`}
+    <${Legal}/>
     <p class="flojo">¿Ya entraste desde otro móvil? Pide a ${casa.nombre} que libere tu nombre.</p></main>`;
 }
 
@@ -189,7 +191,7 @@ function EditarPlato({ j, plato, cerrar, accion }) {
     <div class="foto-campo">${imagenes ? html`<div class="foto-vista"><img src=${imagenes} alt="Foto de tu plato"/><button type="button" class="boton claro" onClick=${() => setFoto(null)}>Quitar foto</button></div>`
       : html`<label class="foto-pon"><input type="file" accept="image/*" onChange=${async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await intenta(async () => setFoto(await encoger(f))); }}/><span aria-hidden="true">📷</span> Poner una foto <small>opcional</small></label>`}</div>
     <${Campo} titulo="¿Cómo se come?" nota="opcional"><textarea maxlength="280" rows="3" placeholder="De un solo bocado, para fundir la suavidad del puré con la intensidad del mejillón" value=${d.como_comer || ''} onInput=${(e) => set({ como_comer: e.target.value })}/><//>
-    <${ElegirCancion} c=${d.cancion} pon=${(c) => set({ cancion: c })} idea=${d.titulo}/>
+    <${ElegirCancion} j=${j} c=${d.cancion} pon=${(c) => set({ cancion: c })}/>
     <fieldset class="chips"><legend>¿Qué tipo de plato es? <small>${!manual && idea ? 'Mochuelín cree que es esto' : 'sirve para ordenar el menú'}</small></legend>
       ${CATEGORIAS[d.tipo].map(([id, e, t]) => html`<button type="button" aria-pressed=${cat === id} class=${cat === id ? 'on' : ''} onClick=${() => { set({ categoria: id }); setManual(true); }}>${e} ${t}</button>`)}</fieldset>
     <${Interruptor} si=${pide} cambia=${setPide} titulo="Necesito algo del anfitrión" nota="Horno, microondas, una fuente, platos…"/>
@@ -197,21 +199,21 @@ function EditarPlato({ j, plato, cerrar, accion }) {
     <div class="acciones"><${Boton} clase="gordo" disabled=${!d.titulo.trim()} hacer=${guardar}>${plato ? 'Guardar' : 'Llevar este plato'}<//>
     ${plato && html`<${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Quitar este plato del menú?') && await accion('plato_borrar', { id: plato.id })) cerrar(); }}>Quitar el plato<//>`}</div><//>`;
 }
-function ElegirCancion({ c, pon, idea }) {
-  const [t, setT] = useState(''); const [lista, setLista] = useState(null); const [mira, setMira] = useState(false); const reloj = useRef();
-  const lee = async (v) => {
-    setT(v); clearTimeout(reloj.current);
-    if (spotify.esEnlace(v)) { setMira(true); const r = await spotify.cancionDe(v); setMira(false); if (r) { pon(r); setT(''); setLista(null); } else aviso('Ese enlace no es de una canción. En Spotify: Compartir, Copiar enlace.', true); }
-    else if (spotify.conectado() && v.trim().length > 2) reloj.current = setTimeout(() => intenta(async () => setLista(await spotify.buscar(v))), 450);
-  };
-  if (c) return html`<div class="cancion-puesta"><div class="vinilo mini"><i style=${c.portada ? `background-image:url("${c.portada}")` : ''}></i></div>
-    <div>${c.titulo ? html`<b>${c.titulo}</b>` : html`<input aria-label="Título de la canción" maxlength="120" placeholder="Título de la canción" onChange=${(e) => pon({ ...c, titulo: e.target.value })}/>`}
-      ${c.titulo && html`<input class="artista" aria-label="Artista" maxlength="80" placeholder="Artista (opcional)" value=${c.artista} onChange=${(e) => pon({ ...c, artista: e.target.value })}/>`}</div>
-    <button type="button" class="quitar" aria-label="Cambiar la canción" onClick=${() => pon(null)}>✕</button></div>`;
-  return html`<div class="cancion-elige"><${Campo} titulo="Su canción de Spotify"><input placeholder=${spotify.conectado() ? 'Busca o pega el enlace' : 'Pega aquí el enlace de la canción'} value=${t} onInput=${(e) => lee(e.target.value)}/><//>
-    ${mira && html`<p class="flojo">Buscando la canción…</p>`}
-    ${lista?.map((x) => html`<button type="button" class="resultado" onClick=${() => { pon(x); setLista(null); setT(''); }}><img src=${x.portada} alt=""/><span><b>${x.titulo}</b><small>${x.artista}</small></span></button>`)}
-    <p class="flojo"><a href=${spotify.buscarFuera(t || '')} target="_blank" rel="noopener">Abrir Spotify</a>, elige tu canción, toca Compartir, luego Copiar enlace, y pégalo aquí.</p></div>`;
+function ElegirCancion({ j, c, pon }) {
+  const [t, setT] = useState(''); const [lista, setLista] = useState(null); const [mira, setMira] = useState(false);
+  const enlace = async (id) => { setMira(true); const x = await intenta(() => musica.deEnlace(j.codigo, id)); setMira(false); if (x) { pon(x); setT(''); setLista(null); } };
+  const busca = async () => { if (mira || t.trim().length < 2) return; const id = musica.idDe(t); if (id) return enlace(id); setMira(true); const l = await intenta(() => musica.buscar(j.codigo, t)); setMira(false); if (l) setLista(l); };
+  if (c) return html`<div class="cancion-bloque"><b>Su canción</b><div class="cancion-puesta"><div class="vinilo mini"><i style=${c.portada ? `background-image:url("${c.portada}")` : ''}></i></div>
+    <div><input aria-label="Título de la canción" maxlength="120" placeholder="Título de la canción" value=${c.titulo} onInput=${(e) => pon({ ...c, titulo: e.target.value })}/>
+      <input class="artista" aria-label="Artista" maxlength="80" placeholder="Artista" value=${c.artista} onInput=${(e) => pon({ ...c, artista: e.target.value })}/></div>
+    <button type="button" class="quitar" aria-label="Cambiar la canción" onClick=${() => pon(null)}>✕</button></div><p class="flojo">Así saldrá en la carta. Puedes retocarlo.</p></div>`;
+  return html`<div class="cancion-bloque"><b id="busca-t">Su canción</b><div class="sumar"><input type="search" enterkeyhint="search" aria-labelledby="busca-t" maxlength="300" placeholder="Canción o artista" value=${t}
+      onKeyDown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); busca(); } }}
+      onInput=${(e) => { const v = e.target.value; setT(v); const id = musica.idDe(v); if (id) enlace(id); }}/><button type="button" class="boton" disabled=${mira || t.trim().length < 2} onClick=${busca}>Buscar</button></div>
+    ${mira && html`<div class="buscando"><div class="vinilo mini"><i></i></div><span>Rebuscando entre los discos…</span></div>`}
+    ${!mira && lista && !lista.length && html`<p class="flojo">No sale nada. Prueba con el artista y el título.</p>`}
+    ${!mira && lista?.length > 0 && html`<p class="flojo">Resultados de YouTube</p><div class="resultados">${lista.map((x) => html`<button type="button" key=${x.yt} class="resultado" onClick=${() => { pon(musica.aCancion(x)); setLista(null); setT(''); }}><img src=${x.portada} alt="" loading="lazy"/><span><b>${x.titulo}</b><small>${x.canal}</small></span></button>`)}</div>`}
+    ${!lista && !mira && html`<p class="flojo">También puedes pegar un enlace de YouTube.</p>`}</div>`;
 }
 
 // ══════════ PIEZAS DE LA JORNADA ══════════
@@ -289,15 +291,11 @@ function Carta({ j, yo, accion }) {
     <div class="fila"><${Boton} hacer=${async () => entregar(await pdf(j, j.plantilla, j.formato), nombre + '.pdf')}>Descargar PDF<//><${Boton} clase="claro" hacer=${async () => entregar(await imagen(j, j.plantilla, j.formato), nombre + '.png')}>Como imagen<//></div>
     ${ver && html`<${Hoja} titulo=${j.nombre} clase="ancha" cerrar=${() => setVer(false)}><${Lienzo} j=${uno} id=${j.plantilla} formato=${j.formato} escala=${1}/><//>`}</section>`;
 }
-function Musica({ j, yo, accion }) {
-  const c = j.platos.map((p) => p.cancion).filter((x) => x?.id);
-  if (!j.platos.some((p) => p.cancion)) return null;
-  return html`<section class="musica"><h2>La banda sonora</h2><ol>${j.platos.filter((p) => p.cancion).map((p) => html`<li><div class="vinilo mini"><i style=${p.cancion.portada ? `background-image:url("${p.cancion.portada}")` : ''}></i></div><span><b>${p.cancion.titulo || 'Canción de Spotify'}</b><small>${[p.cancion.artista, 'con ' + p.titulo].filter(Boolean).join(' · ')}</small></span>
-      ${p.cancion.id && html`<a class="abrir" href=${spotify.enlace(p.cancion)} target="_blank" rel="noopener" aria-label=${'Abrir ' + p.cancion.titulo + ' en Spotify'}>▶</a>`}</li>`)}</ol>
-    ${j.playlist ? html`<a class="boton" href=${j.playlist} target="_blank" rel="noopener">Abrir la lista en Spotify</a>`
-      : yo.anfitrion && c.length > 0 && (spotify.conectado() ? html`<${Boton} hacer=${async () => { const u = await spotify.crearLista(j.nombre, c); await accion('playlist', { url: u }); aviso('Lista creada en tu Spotify'); }}>Crear la lista en Spotify<//>`
-        : spotify.conCuenta ? html`<${Boton} hacer=${spotify.conectar}>Conectar mi Spotify<//>`
-        : html`<${Boton} clase="claro" hacer=${() => copiar(c.map(spotify.enlace).join('\n'), 'Canciones copiadas. Pégalas en una lista desde Spotify en el ordenador.')}>Copiar las canciones por orden<//>`)}</section>`;
+function Musica({ j }) {
+  const con = j.platos.filter((p) => p.cancion); const ids = con.map((p) => p.cancion.yt).filter(Boolean); const [oir, setOir] = useState(false);
+  if (!con.length) return null;
+  return html`<section class="musica"><h2>La banda sonora</h2><ol>${con.map((p) => html`<li key=${p.id}><div class="vinilo mini"><i style=${p.cancion.portada ? `background-image:url("${p.cancion.portada}")` : ''}></i></div><span><b>${p.cancion.titulo || 'Canción sin título'}</b><small>${[p.cancion.artista, 'con ' + p.titulo].filter(Boolean).join(' · ')}</small></span></li>`)}</ol>
+    ${ids.length > 0 && (oir ? html`<${Reproductor} ids=${ids}/>` : html`<button class="boton" onClick=${() => setOir(true)}>Escuchar todo seguido</button>`)}</section>`;
 }
 
 // ══════════ FASES ══════════
@@ -321,7 +319,7 @@ function Preparando({ j, yo, accion }) {
         ${yo.anfitrion && j.platos.length > 0 && html`<div class="cierre"><p>¿Estamos todos? Al cerrar, ${j.orden_modo === 'sistema' ? 'Mochuelín ordena los platos' : 'ordenas los platos'} y eliges la carta.</p><${Boton} clase="gordo noche" hacer=${cerrar}>Cerrar el menú<//></div>`}</section>`}
       ${cerrada && html`<section><h2>El menú está servido</h2><p class="flojo">${j.orden_modo === 'sistema' ? 'Orden de Mochuelín: de lo fresco a lo potente, y el dulce al final.' : yo.anfitrion ? 'Mueve los platos con las flechas.' : 'Orden elegido por el anfitrión.'}</p>
         <ul class="platos ordenados">${j.platos.map((p, i) => html`<${TarjetaPlato} key=${p.id} j=${j} p=${p} n=${i + 1} i=${i} total=${j.platos.length} mover=${mueve}/>`)}</ul></section>
-        <${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j} yo=${yo} accion=${accion}/>
+        <${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j}/>
         ${yo.anfitrion ? html`<div class="cierre"><p>Pulsa cuando estéis todos sentados.</p><${Boton} clase="gordo noche" hacer=${async () => { await accion('empezar'); scrollTo(0, 0); }}>¡Que empiece la jornada!<//><${Boton} clase="texto" hacer=${async () => await pregunta('Se reabre el menú para cambiar platos y se pierde el orden actual. ¿Seguro?') && accion('reabrir')}>Reabrir el menú<//></div>`
           : html`<div class="vacio"><${Mochuelin} animo="feliz"/><p>Todo listo. Cuando el anfitrión empiece, esta pantalla cobra vida.</p></div>`}`}`}
     ${tab === 'mesa' && html`<${Mesa} j=${j} yo=${yo} accion=${accion} invitar=${() => setInv(true)}/>`}
@@ -330,31 +328,24 @@ function Preparando({ j, yo, accion }) {
     ${ed && html`<${EditarPlato} j=${j} plato=${ed.id ? ed : null} cerrar=${() => setEd(null)} accion=${accion}/>`}${inv && html`<${Invitar} j=${j} cerrar=${() => setInv(false)}/>`}</main>`;
 }
 
-let apiSpotify; // reproductor incrustado de Spotify
-const pideReproductor = () => (apiSpotify ||= new Promise((ok, no) => { window.onSpotifyIframeApiReady = ok; const s = document.createElement('script'); s.src = 'https://open.spotify.com/embed/iframe-api/v1'; s.onerror = () => { apiSpotify = null; no(); }; document.head.append(s); setTimeout(no, 8000); }));
-function Reproductor({ c }) {
-  const caja = useRef(); const [mal, setMal] = useState(false); const cuenta = spotify.conectado();
-  useEffect(() => {
-    if (!c.id || cuenta) return; let v = true, ctl; setMal(false);
-    const d = document.createElement('div'); caja.current.replaceChildren(d);
-    pideReproductor().then((I) => v && I.createController(d, { uri: 'spotify:track:' + c.id, height: 80, width: '100%' }, (k) => { ctl = k; if (!v) k.destroy(); })).catch(() => v && setMal(true));
-    return () => { v = false; try { ctl?.destroy(); } catch { /* ya no está */ } };
-  }, [c.id, cuenta]);
-  if (!c.id) return html`<p class="flojo">Canción de prueba: en una jornada real suena aquí.</p>`;
-  return html`<div class="reproductor">${cuenta ? html`<${Boton} clase="claro" hacer=${() => spotify.sonar(c)}>▶ Poner la canción<//>` : html`<a class="boton claro" href=${spotify.enlace(c)} target="_blank" rel="noopener">▶ Abrir la canción en Spotify</a>${!mal && html`<div ref=${caja}></div>`}`}</div>`;
+function Reproductor({ ids, estado }) {
+  const caja = useRef(); const [mal, setMal] = useState(null); const k = ids.join();
+  useEffect(() => { setMal(null); estado?.(false); return musica.reproductor(caja.current, ids, { fallo: setMal, estado }); }, [k]);
+  return html`<div class="reproductor"><div class="pantalla" ref=${caja} hidden=${!!mal}></div>${mal && html`<p>${mal}</p><a class="boton chico claro" href=${musica.enlace({ yt: ids[0] })} target="_blank" rel="noopener">Abrir en YouTube</a>`}</div>`;
 }
 function Directo({ j, yo, accion }) {
+  const [suena, setSuena] = useState(false);
   const i = j.platos.findIndex((p) => p.id === j.plato_actual); const p = j.platos[i]; const sig = j.platos[i + 1];
   useEffect(() => { let l; const pide = () => document.visibilityState === 'visible' && navigator.wakeLock?.request('screen').then((x) => { l = x; }).catch(() => {}); pide(); document.addEventListener('visibilitychange', pide); return () => { document.removeEventListener('visibilitychange', pide); l?.release(); }; }, []);
   const servir = async (q) => { await accion('servir', { id: q.id }); scrollTo(0, 0); };
   const votan = p ? j.comensales.filter((c) => c.vinculado).length - 1 : 0; const a = p && autorDe(j, p);
   const seguir = async () => { if (j.votaciones && p && !p.n_votos && !await pregunta('Este plato no tiene votos. ¿Seguimos igualmente?')) return; if (sig) await servir(sig); else if (await pregunta('¿Terminar la jornada y descubrir el resultado?')) await accion('terminar'); };
   if (!p) return html`<main class="directo inicio"><${Mochuelin} animo="feliz" clase="grande"/><h1>Se abre el telón</h1><p>${plural(j.platos.length, 'plato', 'platos')}, ${plural(j.platos.filter((x) => x.cancion).length, 'canción', 'canciones')} y mucha hambre.</p>
-    ${yo.anfitrion ? html`${spotify.conCuenta && !spotify.conectado() && html`<${Boton} clase="claro" hacer=${spotify.conectar}>Conectar mi Spotify<//>`}<${Boton} clase="gordo" hacer=${() => servir(j.platos[0])}>Sacar el primer plato<//>` : html`<p class="flojo">Esperando al primer plato…</p>`}</main>`;
+    ${yo.anfitrion ? html`<${Boton} clase="gordo" hacer=${() => servir(j.platos[0])}>Sacar el primer plato<//>` : html`<p class="flojo">Esperando al primer plato…</p>`}</main>`;
   return html`<main class="directo"><ol class="progreso" aria-label=${`Plato ${i + 1} de ${j.platos.length}`}>${j.platos.map((x, k) => html`<li class=${k < i ? 'hecho' : k === i ? 'ahora' : ''}></li>`)}</ol>
-    <article key=${p.id} class="servido"><p class="ordinal">${p.tipo === 'postre' ? 'Postre' : 'Plato'} ${i + 1} de ${j.platos.length}</p><${Disco} p=${p} codigo=${j.codigo} girando clase="enorme"/>
+    <article key=${p.id} class="servido"><p class="ordinal">${p.tipo === 'postre' ? 'Postre' : 'Plato'} ${i + 1} de ${j.platos.length}</p><${Disco} p=${p} codigo=${j.codigo} girando=${!yo.anfitrion || !p.cancion?.yt || suena} clase="enorme"/>
       <h1>${p.titulo}</h1>${(a || p.mio) && html`<p class="autor">${p.mio ? 'Es el tuyo. Pon cara de póker.' : 'de ' + a.nombre}</p>`}${p.como_comer && html`<p class="como">${p.como_comer}</p>`}<${Cancion} c=${p.cancion}/></article>
-    ${yo.anfitrion && p.cancion && html`<${Reproductor} c=${p.cancion}/>`}
+    ${yo.anfitrion && p.cancion && (p.cancion.yt ? html`<${Reproductor} key=${p.id} ids=${[p.cancion.yt]} estado=${setSuena}/>` : esDemo(j.codigo) ? html`<p class="flojo">Canción de mentira: en una jornada real se pone aquí.</p>` : null)}
     ${j.votando && html`<section class="urna"><h2>¿Cuántos mochuelines?</h2>${p.mio ? html`<p>No vale votarse a uno mismo.</p>` : html`<${Votar} key=${p.id} valor=${p.mi_voto} votar=${(e) => intenta(() => accion('votar', { id: p.id, estrellas: e }))}/>`}
       <p class="cuenta">${p.n_votos >= votan ? '¡Han votado todos!' : `${p.n_votos} de ${votan} han votado`}</p></section>`}
     ${!j.votando && j.votaciones && !yo.anfitrion && html`<p class="flojo">${p.n_votos ? 'Votación cerrada. El resultado, al final.' : 'Come tranquilo. La votación se abre enseguida.'}</p>`}
@@ -374,14 +365,14 @@ function Confeti() {
 function Final({ j, yo, accion }) {
   const cl = useMemo(() => clasificar(j.platos), [j.rev]); const podio = cl.slice(0, 3); const nom = (p) => autorDe(j, p)?.nombre || (p.mio ? 'Tú' : 'Autor secreto'); const orden = [podio[1], podio[0], podio[2]];
   const gana = cl.filter((p) => p.puesto === 1);
-  if (!j.votaciones || !cl.length) return html`<main class="final"><${Mochuelin} animo="feliz" clase="grande"/><h1>¡Qué noche!</h1><p>${plural(j.platos.length, 'plato', 'platos')} y ninguna sobra. Gracias por venir.</p><${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j} yo=${yo} accion=${accion}/></main>`;
+  if (!j.votaciones || !cl.length) return html`<main class="final"><${Mochuelin} animo="feliz" clase="grande"/><h1>¡Qué noche!</h1><p>${plural(j.platos.length, 'plato', 'platos')} y ninguna sobra. Gracias por venir.</p><${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j}/></main>`;
   return html`<main class="final"><${Confeti}/><h1>Recuento de mochuelines</h1>
     <div class="podio">${orden.map((p, k) => p ? html`<div key=${p.id} class=${`cajon c${[2, 1, 3][k]}`}><div class="sube"><div class="gana">${p.autor ? html`<${Mochuelin} color=${autorDe(j, p).color} extra=${autorDe(j, p).anfitrion ? 0 : undefined} animo="feliz"/>` : html`<${Disco} p=${{ ...p, cancion: null }} codigo=${j.codigo}/>`}</div><b>${nom(p)}</b><small>${p.titulo}</small></div><div class="bloque"><strong>${p.puesto}º</strong></div></div>` : html`<div class="cajon"></div>`)}</div>
     <p class="veredicto">${gana.length > 1 ? html`Empate en lo más alto: <b>${y(gana.map((p) => p.titulo))}</b>` : html`Gana <b>${gana[0].titulo}</b>, de ${nom(gana[0])}`}</p>
     <section class="tabla"><h2>Todos los platos</h2><ol>${cl.map((p) => html`<li><span class="puesto">${p.puesto}</span><div><b>${p.titulo}</b><small>${nom(p)}</small><${Estrellas} n=${p.media}/> <em>${String(p.media).replace('.', ',')}</em>
       ${p.votos && html`<p class="votos">${p.votos.map((v) => `${j.comensales.find((c) => c.id === v.c)?.nombre} ${v.e}`).join(' · ')}</p>`}</div></li>`)}</ol></section>
     <${Boton} clase="gordo" hacer=${() => compartir(`«${j.nombre}» ya tiene podio:\n${podio.map((p) => `${['🥇', '🥈', '🥉'][p.puesto - 1]} ${p.titulo}, de ${nom(p)} (${String(p.media).replace('.', ',')})`).join('\n')}`)}>Presumir del podio<//>
-    <${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j} yo=${yo} accion=${accion}/><button class="boton texto" onClick=${() => ir('nueva')}>Montar otra jornada</button></main>`;
+    <${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j}/><button class="boton texto" onClick=${() => ir('nueva')}>Montar otra jornada</button></main>`;
 }
 
 // ══════════ JORNADA ══════════
@@ -417,7 +408,16 @@ function App() {
   useEffect(() => { const f = () => { setH(location.hash); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   const [, r, c, l, tok] = h.split('/');
   if (r === 'j' && l === 'llave' && tok) return html`<${Llave} codigo=${c} token=${tok}/>`;
-  return html`${r === 'nueva' ? html`<${Crear}/>` : r === 'j' && c ? html`<${Jornada} key=${c} codigo=${c.toLowerCase()}/>` : html`<${Portada}/>`}<${Preguntas}/><${Avisos}/>`;
+  return html`${r === 'nueva' ? html`<${Crear}/>` : r === 'j' && c ? html`<${Jornada} key=${c} codigo=${c.toLowerCase()}/>` : r === 'privacidad' ? html`<${Privacidad}/>` : html`<${Portada}/>`}<${Preguntas}/><${Avisos}/>`;
+}
+const Legal = () => html`<p class="legal">Al seguir aceptas cómo usamos tus datos y las condiciones de YouTube: <a href="#/privacidad">leer</a>.</p>`;
+function Privacidad() {
+  return html`<main class="privacidad"><button class="atras" onClick=${() => (history.length > 1 ? history.back() : ir(''))}>← Volver</button><h1>Privacidad y condiciones</h1>
+    <p>Mochuelín es una aplicación gratuita y sin anuncios propios de Homerlin SL. Para cualquier duda o para borrar tus datos, escribe a través de <a href="https://homerlin.com">homerlin.com</a>.</p>
+    <h2>Qué guardamos</h2><p>Lo que escribís en cada jornada: nombres, platos, fotos, canciones, aportaciones, votos y la dirección, si el anfitrión la pone. Lo ven las personas que entran con la invitación. Se guarda en Supabase, en la Unión Europea, hasta que el anfitrión borra la jornada desde Ajustes. No pedimos correo ni contraseña.</p>
+    <p>En tu móvil se guarda una llave para recordar quién eres en cada jornada. No usamos cookies de publicidad ni de seguimiento.</p>
+    <h2>YouTube</h2><p>Las canciones se buscan y suenan con los servicios de la API de YouTube. Al buscar, enviamos a YouTube solo el texto de la búsqueda. Al poner un vídeo, YouTube recibe datos de tu móvil, como la dirección IP, y puede guardar información en él. No accedemos a tu cuenta de YouTube.</p>
+    <p>Al usar Mochuelín aceptas las <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">condiciones de YouTube</a>. Consulta también la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">política de privacidad de Google</a>.</p></main>`;
 }
 function Llave({ codigo, token }) {
   const [e, setE] = useState(null);
@@ -426,5 +426,4 @@ function Llave({ codigo, token }) {
 }
 
 document.body.dataset.fase = 'dia';
-const arranca = () => render(html`<${App}/>`, document.getElementById('app'));
-spotify.vueltaDeSpotify().catch((e) => setTimeout(() => aviso(e.message, true), 300)).finally(arranca);
+render(html`<${App}/>`, document.getElementById('app'));

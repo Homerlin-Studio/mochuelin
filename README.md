@@ -7,11 +7,11 @@ Web estática sin compilación (HTML, CSS y módulos JS), lista para GitHub Page
 ## Poner en marcha
 1. **Base de datos:** ejecuta `supabase/001_jornadas.sql`. Todo queda en el esquema `jornadas`, aparte de lo demás; en `public` solo añade cinco funciones `jg_*`. `supabase/999_desinstalar.sql` lo quita entero.
 2. **Conexión:** pon en `js/config.js` la URL y la clave *publishable* de Supabase. Sin ellas, la app funciona en modo de prueba.
-3. **Spotify (opcional):** crea una app en developer.spotify.com con la dirección de la web como *Redirect URI* y pon su Client ID en `js/config.js`. Enciende el buscador, la reproducción con un toque y la creación de la lista para el anfitrión. Requiere Premium y dar de alta a cada anfitrión.
+3. **Buscador de canciones:** despliega `supabase/functions/jg-musica` sin verificación de JWT y guarda la clave de YouTube Data API v3 como secreto `YOUTUBE_KEY` en Supabase. No la pongas en el repositorio. YouTube permite 100 búsquedas al día por defecto; sin clave, se puede pegar un enlace.
 
 ## Cómo está hecho
 - `js/app.js` pantallas · `js/api.js` conexión · `js/demo.js` jornada de prueba · `js/orden.js` criterio del menú y del podio
-- `js/carta.js` plantillas de carta y PDF · `js/mochuelin.js` mascota y estrellas · `js/spotify.js` música
+- `js/carta.js` plantillas de carta y PDF · `js/mochuelin.js` mascota y estrellas · `js/musica.js` YouTube
 - Los secretos (autores, votos, medias) se filtran en la base de datos, nunca en el navegador.
 
 ## Pruebas
