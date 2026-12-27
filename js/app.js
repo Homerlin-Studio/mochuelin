@@ -1,72 +1,37 @@
 import { html, render, useState, useEffect, useRef, useMemo, useCallback } from '../vendor/preact-htm.js';
 import qrcode from '../vendor/qrcode.js';
-import { api, hayServidor, esDemo, guarda, misJornadas, recordar, olvidar, llave, verFoto, encoger } from './api.js';
+import { api, hayServidor, esDemo, guarda, misJornadas, recordar, olvidar, llave, sesion, verFoto, encoger } from './api.js';
+import { ir, cx, fechaLarga, hora, y, plural, aviso, Avisos, intenta, pregunta, Preguntas, Boton, Hoja, Interruptor, Opciones, Campo } from './piezas.js';
+import * as cuenta from './cuenta.js';
+import { Acceso, Empujones, MiCuenta, Admin } from './pantallas-cuenta.js';
 import { Mochuelin, Estrellas, Votar, PLUMAS } from './mochuelin.js';
 import { CATEGORIAS, adivinar, categoria, ordenar, clasificar } from './orden.js';
 import { PLANTILLAS, FORMATOS, plantilla, dibujar, pdf, imagen } from './carta.js';
 import * as musica from './musica.js';
-
-const ir = (r) => { location.hash = '#/' + r; };
-const cx = (...a) => a.filter(Boolean).join(' ');
-const fechaLarga = (f) => new Date(f).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
-const hora = (f) => new Date(f).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-const y = (l) => new Intl.ListFormat('es', { type: 'conjunction' }).format(l);
-const plural = (n, u, v) => `${n} ${n === 1 ? u : v}`;
-
-// ── avisos ──
-let ponAviso = () => {};
-const aviso = (t, mal = false) => ponAviso({ t, mal, k: Math.random() });
-function Avisos() {
-  const [a, set] = useState(null); ponAviso = set;
-  useEffect(() => { if (a) { const t = setTimeout(() => set(null), a.mal ? 5000 : 2600); return () => clearTimeout(t); } }, [a]);
-  const r = useRef(); // como popover, para que se vea también por encima de las hojas abiertas
-  useEffect(() => { const n = r.current; if (!n.showPopover) return; if (n.matches(':popover-open')) n.hidePopover(); if (a) n.showPopover(); }, [a]);
-  return html`<div class="avisos" ref=${r} popover="manual" role="status">${a && html`<p key=${a.k} class=${cx('aviso', a.mal && 'mal')}>${a.t}</p>`}</div>`;
-}
-const intenta = async (f) => { try { return await f(); } catch (e) { if (!e.nuestro && !e.red) console.error(e); aviso(e.message, true); return undefined; } };
-
-// Preguntas propias: los diálogos del navegador rompen el ambiente (y a veces están bloqueados)
-let ponPregunta = null;
-const pregunta = (t, si = 'Sí, adelante', escribe = null) => new Promise((ok) => ponPregunta({ t, si, escribe, ok, k: Math.random() }));
-function Preguntas() {
-  const [q, set] = useState(null); const [v, setV] = useState(''); const d = useRef(); ponPregunta = (x) => { setV(''); set(x); };
-  useEffect(() => { if (q && !d.current.open) d.current.showModal(); }, [q]);
-  if (!q) return null;
-  const fin = (r) => { d.current.close(); set(null); q.ok(r); };
-  return html`<dialog class="pregunta" ref=${d} aria-label=${q.t} onCancel=${(e) => { e.preventDefault(); fin(false); }}><${Mochuelin} animo="sorpresa" clase="guia"/><p>${q.t}</p>
-    ${q.escribe && html`<input aria-label=${q.escribe} placeholder=${q.escribe} maxlength="200" value=${v} onInput=${(e) => setV(e.target.value)}/>`}
-    <button class="boton gordo" disabled=${q.escribe && !v.trim()} onClick=${() => fin(q.escribe ? v : true)}>${q.si}</button><button class="boton texto" onClick=${() => fin(false)}>Mejor no</button></dialog>`;
-}
-
-// ── piezas ──
-function Boton({ hacer, clase = '', children, ...r }) {
-  const [esp, setEsp] = useState(false); const vivo = useRef(true); useEffect(() => () => { vivo.current = false; }, []);
-  return html`<button type="button" ...${r} class=${'boton ' + clase} disabled=${esp || r.disabled} aria-busy=${esp}
-    onClick=${async () => { setEsp(true); await intenta(hacer); if (vivo.current) setEsp(false); }}>${children}</button>`;
-}
-function Hoja({ titulo, cerrar, children, clase = '' }) {
-  const d = useRef();
-  useEffect(() => { const n = d.current; n.showModal(); return () => n.open && n.close(); }, []);
-  return html`<dialog ref=${d} class=${'hoja ' + clase} aria-label=${titulo} onCancel=${(e) => { e.preventDefault(); cerrar(); }} onClick=${(e) => e.target === d.current && cerrar()}>
-    <div class="hoja-dentro"><header><h2>${titulo}</h2><button type="button" class="cerrar" aria-label="Cerrar" onClick=${cerrar}>✕</button></header>${children}</div></dialog>`;
-}
-const Interruptor = ({ si, cambia, titulo, nota }) => html`<label class="interruptor"><span><b>${titulo}</b>${nota && html`<small>${nota}</small>`}</span>
-  <input type="checkbox" role="switch" checked=${si} onChange=${(e) => cambia(e.target.checked)}/><i aria-hidden="true"></i></label>`;
-const Opciones = ({ titulo, valor, cambia, lista }) => html`<fieldset class="opciones"><legend>${titulo}</legend>${lista.map(([v, t, n]) => html`
-  <label class=${v === valor ? 'on' : ''}><input type="radio" name=${titulo} checked=${v === valor} onChange=${() => cambia(v)}/><b>${t}</b>${n && html`<small>${n}</small>`}</label>`)}</fieldset>`;
-const Campo = ({ titulo, nota, children }) => html`<label class="campo"><span>${titulo}${nota && html` <small>${nota}</small>`}</span>${children}</label>`;
+import { sugiere, enTexto } from './direccion.js';
 
 // Google Maps: vale una dirección, unas coordenadas o el enlace que da «Compartir»
 const ENLACE_MAPS = /https:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.|maps\.)?google\.[a-z]{2,3}(?:\.[a-z]{2})?\/maps)[^\s]*/i;
 const enMaps = (t) => t.match(ENLACE_MAPS)?.[0] || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(t);
 const esTexto = (t) => !ENLACE_MAPS.test(t) && !/^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$/.test(t);
-function Ubicacion({ v, pon }) {
-  const aqui = () => new Promise((ok, no) => { if (!navigator.geolocation) return no(new Error('Este móvil no comparte la ubicación.')); navigator.geolocation.getCurrentPosition((p) => { pon(`${p.coords.latitude.toFixed(5)},${p.coords.longitude.toFixed(5)}`); ok(); }, () => no(Object.assign(new Error('No he podido ver dónde estás. Escribe la dirección.'), { nuestro: true })), { enableHighAccuracy: true, timeout: 12000 }); });
-  return html`<div class="ubicacion"><${Campo} titulo="Dirección" nota="opcional"><input maxlength="400" autocomplete="street-address" placeholder="Calle, número y ciudad" value=${v} onInput=${(e) => pon(e.target.value)}/><//>
-    <p class="flojo">Tus invitados la verán con un botón para abrirla en Google Maps.</p>
-    <div class="fila"><${Boton} clase="chico claro" hacer=${aqui}>Usar donde estoy ahora<//>${v.trim() && html`<a class="boton chico claro" href=${enMaps(v)} target="_blank" rel="noopener">Comprobar en Maps</a>`}</div></div>`;
+function Ubicacion({ v, pon, extra, ponExtra }) {
+  const [lista, setLista] = useState([]); const [estado, setEstado] = useState(null); const escrito = useRef(null);
+  // solo busca lo que se acaba de escribir: ni lo ya guardado ni lo recién elegido
+  useEffect(() => {
+    if (escrito.current !== v || v.trim().length < 5 || !esTexto(v)) { setLista([]); return; }
+    const c = new AbortController(); const t = setTimeout(() => sugiere(v.trim(), c.signal).then((l) => { setLista(l); setEstado(l.length ? null : 'nada'); }).catch((e) => { if (e.name !== 'AbortError') { setLista([]); setEstado('fallo'); } }), 450);
+    return () => { clearTimeout(t); c.abort(); };
+  }, [v]);
+  const elige = (d) => { escrito.current = null; setLista([]); setEstado(d.conNumero ? null : 'numero'); pon(enTexto(d)); };
+  const nota = { nada: 'No encuentro esa dirección. Repásala o déjala así si es correcta.', fallo: 'Ahora no puedo sugerir direcciones. Escríbela completa.', numero: 'Añade el número detrás de la calle.' }[estado];
+  return html`<div class="ubicacion"><${Campo} titulo="Dirección" nota="opcional"><input maxlength="400" autocomplete="off" placeholder="Calle, número y ciudad" value=${v} onInput=${(e) => { escrito.current = e.target.value; setEstado(null); pon(e.target.value); }}/><//>
+    ${lista.length > 0 && html`<div class="resultados direcciones" role="group" aria-label="Direcciones sugeridas">${lista.map((d) => html`<button type="button" key=${d.id} class="resultado" onClick=${() => elige(d)}><span><b>${d.calle}</b><small>${[d.zona, !d.zona.endsWith(d.provincia) && d.provincia].filter(Boolean).join(', ')}</small></span></button>`)}<small class="flojo">Direcciones de CartoCiudad, © IGN, CC BY 4.0</small></div>`}
+    ${nota && html`<p class="flojo">${nota}</p>`}
+    ${v.trim() && !lista.length && html`<${Campo} titulo="Piso, puerta o indicaciones" nota="opcional"><input maxlength="120" placeholder="3.º B, timbre de Ana" value=${extra} onInput=${(e) => ponExtra(e.target.value)}/><//>`}
+    <p class="flojo">Tus invitados verán la dirección escrita y un botón para abrirla en Google Maps.</p>
+    ${v.trim() && !lista.length && html`<a class="boton chico claro" href=${enMaps(v)} target="_blank" rel="noopener">Comprobar en Maps</a>`}</div>`;
 }
-const Llegar = ({ j }) => j.mapa && html`<a class="llegar" href=${enMaps(j.mapa)} target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 22s7-7.2 7-12.5A7 7 0 0 0 5 9.5C5 14.8 12 22 12 22z" fill="#E63B24"/><circle cx="12" cy="9.5" r="2.7" fill="#fff"/></svg><span><b>Cómo llegar</b><small>${esTexto(j.mapa) ? j.mapa : j.lugar || 'Abrir en Google Maps'}</small></span></a>`;
+const Llegar = ({ j }) => j.mapa && html`<a class="llegar" href=${enMaps(j.mapa)} target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 22s7-7.2 7-12.5A7 7 0 0 0 5 9.5C5 14.8 12 22 12 22z" fill="#E63B24"/><circle cx="12" cy="9.5" r="2.7" fill="#fff"/></svg><span><b>Cómo llegar</b><small>${[esTexto(j.mapa) ? j.mapa : 'Abrir en Google Maps', j.lugar].filter(Boolean).join('. ')}</small></span></a>`;
 
 async function compartir(texto, url, titulo, ok = 'Copiado. Pégalo en el grupo.') {
   if (navigator.share) { try { await navigator.share({ title: titulo, text: texto, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -96,20 +61,21 @@ const Cancion = ({ c }) => c && html`<p class="cancion"><span aria-hidden="true"
 const autorDe = (j, p) => (p.autor ? j.comensales.find((c) => c.id === p.autor) : null);
 
 // ══════════ PORTADA ══════════
-function Portada() {
-  const [mias, setMias] = useState(misJornadas()); const [cod, setCod] = useState('');
+function Portada({ yo }) {
+  const mias = [...(yo?.jornadas || []), ...misJornadas().filter((m) => esDemo(m.codigo))]; const dentro = yo || !hayServidor; const [cod, setCod] = useState('');
   const abrir = (e) => { e.preventDefault(); const c = (cod.match(/#\/j\/([a-z0-9]+)/i)?.[1] || cod).trim().toLowerCase(); if (/^[a-z0-9]{6,20}$/.test(c)) ir('j/' + c); else aviso('Ese enlace no parece de una jornada.', true); };
   const prueba = async () => {
     const r = await api('prueba').crear({ nombre: 'Cena de prueba', anfitrion: 'Tú', comensales: ['Marta', 'Íñigo', 'Begoña', 'Toni', 'Ana', 'Luis'], fecha: new Date(Date.now() + 864e5 * 6).toISOString(), lugar: '', mapa: 'Puerta del Sol, Madrid', autoria: 'final', votaciones: true, votos_anonimos: false, un_plato: false, orden_modo: 'sistema' });
     recordar(r.codigo, r.token, r.jornada); ir('j/' + r.codigo);
   };
   return html`<main class="portada">
+    ${yo && html`<a class="mi-cuenta" href="#/cuenta" aria-label="Tu cuenta">${yo.nombre}</a>`}
     <div class="escena"><${Mochuelin} animo="feliz" clase="grande" alt="Mochuelín, un mochuelo con gorro de cocinero"/>
       <span class="nota n1" aria-hidden="true">♪</span><span class="nota n2" aria-hidden="true">♫</span><span class="nota n3" aria-hidden="true">♪</span></div>
     <h1>Mochuelín</h1>
     <p class="lema">Cada amigo trae un plato. Cada plato trae su canción.</p>
-    <button class="boton gordo" onClick=${() => ir('nueva')}>Montar una jornada</button>
-    ${hayServidor && html`<form class="codigo" onSubmit=${abrir}><input aria-label="Enlace o código de invitación" placeholder="Pega tu invitación" value=${cod} onInput=${(e) => setCod(e.target.value)}/><button class="boton claro">Entrar</button></form>`}
+    ${dentro ? html`<button class="boton gordo" onClick=${() => ir('nueva')}>Montar una jornada</button>` : html`<${Acceso}/>`}
+    ${yo && html`<form class="codigo" onSubmit=${abrir}><input aria-label="Enlace o código de invitación" placeholder="Pega tu invitación" value=${cod} onInput=${(e) => setCod(e.target.value)}/><button class="boton claro">Entrar</button></form>`}
     <${Boton} clase="texto" hacer=${prueba}>Probar con amigos de mentira<//>
     ${!hayServidor && html`<p class="flojo">Versión de prueba: tus invitados son de mentira y todo se queda en este móvil.</p>`}
     ${mias.length > 0 && html`<section class="mias"><h2>Tus jornadas</h2>${mias.map((m) => html`<a class="mia" href=${'#/j/' + m.codigo}>
@@ -130,13 +96,13 @@ function Reglas({ d, set }) {
 }
 function Crear() {
   const [paso, setPaso] = useState(0); const [n, setN] = useState('');
-  const [d, setD] = useState({ nombre: '', anfitrion: guarda.lee('nombre', ''), fecha: '', lugar: '', mapa: '', comensales: [], autoria: 'nombre', votaciones: true, votos_anonimos: true, un_plato: false, orden_modo: 'sistema' });
+  const [d, setD] = useState({ nombre: '', anfitrion: cuenta.miCuenta()?.nombre || '', fecha: '', lugar: '', mapa: '', comensales: [], autoria: 'nombre', votaciones: true, votos_anonimos: true, un_plato: false, orden_modo: 'sistema' });
   const set = (x) => setD((a) => ({ ...a, ...x }));
   const sumar = () => { const t = n.trim(); if (!t) return true; if ([d.anfitrion, ...d.comensales].some((c) => c.trim().toLowerCase() === t.toLowerCase())) { aviso('Ese nombre ya está en la mesa.', true); return false; } set({ comensales: [...d.comensales, t] }); setN(''); return true; };
   const sigue = (e) => { e?.preventDefault(); setPaso(paso + 1); scrollTo(0, 0); };
   const crear = async () => {
     const r = await api().crear({ ...d, fecha: new Date(d.fecha).toISOString() });
-    guarda.pon('nombre', d.anfitrion); recordar(r.codigo, r.token, r.jornada); guarda.pon('recien', r.codigo); ir('j/' + r.codigo);
+    if (esDemo(r.codigo)) recordar(r.codigo, r.token, r.jornada); else cuenta.refresca().catch(() => {}); guarda.pon('recien', r.codigo); ir('j/' + r.codigo);
   };
   return html`<main class="crear"><button class="atras" onClick=${() => (paso ? setPaso(paso - 1) : ir(''))}>← ${paso ? 'Atrás' : 'Inicio'}</button>
     <${Mochuelin} animo=${['normal', 'sorpresa', 'feliz'][paso]} clase="guia"/>
@@ -145,7 +111,7 @@ function Crear() {
       <${Campo} titulo="Nombre de la jornada"><input required maxlength="60" placeholder="La noche del mochuelo" value=${d.nombre} onInput=${(e) => set({ nombre: e.target.value })}/><//>
       <${Campo} titulo="Tu nombre" nota="eres el anfitrión"><input required maxlength="30" autocomplete="given-name" value=${d.anfitrion} onInput=${(e) => set({ anfitrion: e.target.value })}/><//>
       <${Campo} titulo="Día y hora"><input required type="datetime-local" value=${d.fecha} onInput=${(e) => set({ fecha: e.target.value })}/><//>
-      <${Ubicacion} v=${d.mapa} pon=${(v) => set({ mapa: v })}/>
+      <${Ubicacion} v=${d.mapa} pon=${(v) => set({ mapa: v })} extra=${d.lugar} ponExtra=${(v) => set({ lugar: v })}/>
       <button class="boton gordo">Siguiente</button></form>`}
     ${paso === 1 && html`<form onSubmit=${(e) => { e.preventDefault(); sumar(); }}><h1>¿Quién se sienta a la mesa?</h1>
       <div class="sumar"><input aria-label="Nombre del comensal" maxlength="30" placeholder="Nombre" value=${n} onInput=${(e) => setN(e.target.value)}/><button class="boton">Añadir</button></div>
@@ -153,25 +119,25 @@ function Crear() {
         ${d.comensales.map((c, i) => html`<li key=${c} class="entra"><${Mochuelin} color=${(i + 1) % 8}/><span>${c}</span><button type="button" class="quitar" aria-label=${'Quitar a ' + c} onClick=${() => set({ comensales: d.comensales.filter((x) => x !== c) })}>✕</button></li>`)}</ul>
       <p class="flojo">Si falta alguien, podrá apuntarse solo desde la invitación.</p>
       <button type="button" class="boton gordo" onClick=${() => sumar() && sigue()}>Siguiente</button></form>`}
-    ${paso === 2 && html`<div><h1>Las reglas de la casa</h1><${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${crear}>Poner la mesa<//><${Legal}/></div>`}
+    ${paso === 2 && html`<div><h1>Las reglas de la casa</h1><${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${crear}>Poner la mesa<//></div>`}
     </div></main>`;
 }
 
 // ══════════ ¿QUIÉN ERES? ══════════
 function Invitacion({ j, entrar }) {
-  const [quien, setQuien] = useState(null); const [nuevo, setNuevo] = useState(null);
-  const ok = async (c, n) => { const r = await api(j.codigo).entrar(j.codigo, c, n); recordar(r.codigo, r.token, r.jornada); entrar(r.jornada); };
+  const yo = cuenta.miCuenta(); const mio = yo && j.comensales.find((c) => !c.vinculado && c.nombre.toLowerCase() === yo.nombre.toLowerCase());
+  const [quien, setQuien] = useState(mio || null); const [nuevo, setNuevo] = useState(null);
+  const ok = async (c, n) => { const r = await api(j.codigo).entrar(j.codigo, c, n); cuenta.refresca().catch(() => {}); entrar(r.jornada); };
   const casa = j.comensales.find((c) => c.anfitrion);
   return html`<main class="invitacion"><p class="flojo">${casa.nombre} te invita a</p><h1>${j.nombre}</h1>
-    <p class="cuando">${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`, j.lugar].filter(Boolean).join(' · ')}</p>
-    <h2>¿Quién eres?</h2>
+    <p class="cuando">${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`].filter(Boolean).join(' · ')}</p>
+    ${!yo ? html`<${Acceso} titulo="Entra para sentarte" nota="Crea tu cuenta y elige tu sitio en la mesa."/>` : html`<h2>¿Quién eres?</h2>
     <ul class="buhos elegir">${j.comensales.map((c) => html`<li key=${c.id}><button disabled=${c.vinculado} class=${quien?.id === c.id ? 'on' : ''} onClick=${() => { setQuien(c); setNuevo(null); }}>
       <${Mochuelin} color=${c.color} extra=${c.anfitrion ? 0 : undefined} animo=${quien?.id === c.id ? 'feliz' : c.vinculado ? 'dormido' : 'normal'}/><span>${c.nombre}</span>${c.vinculado && html`<small>ya está dentro</small>`}</button></li>`)}
-      <li><button class=${nuevo !== null ? 'on' : ''} onClick=${() => { setNuevo(''); setQuien(null); }}><b class="mas" aria-hidden="true">+</b><span>No estoy</span></button></li></ul>
+      <li><button class=${nuevo !== null ? 'on' : ''} onClick=${() => { setNuevo(yo?.nombre || ''); setQuien(null); }}><b class="mas" aria-hidden="true">+</b><span>No estoy</span></button></li></ul>
     ${nuevo !== null && html`<${Campo} titulo="¿Cómo te llamas?"><input maxlength="30" ref=${(n) => n && !n.dataset.f && (n.dataset.f = 1, n.focus())} value=${nuevo} onInput=${(e) => setNuevo(e.target.value)}/><//>`}
     ${(quien || nuevo !== null) && html`<div class="pie"><${Boton} clase="gordo" disabled=${!quien && !nuevo.trim()} hacer=${() => ok(quien?.id ?? null, quien ? null : nuevo)}>${quien ? `Soy ${quien.nombre}` : 'Sentarme a la mesa'}<//></div>`}
-    <${Legal}/>
-    <p class="flojo">¿Ya entraste desde otro móvil? Pide a ${casa.nombre} que libere tu nombre.</p></main>`;
+    <p class="flojo">Si tu nombre ya está cogido, pide a ${casa.nombre} que lo libere.</p>`}</main>`;
 }
 
 // ══════════ EDITOR DE PLATO ══════════
@@ -239,15 +205,12 @@ function Peticiones({ j, accion }) {
     ${hechas.length > 0 && html`<details><summary>${plural(hechas.length, 'respondida', 'respondidas')}</summary><ul>${hechas.map((p) => html`<li>${p.peticion_estado === 'ok' ? '✓' : '✕'} ${p.peticion} <small>${p.titulo}</small> <button class="enlace" onClick=${() => intenta(async () => { if (p.peticion_estado !== 'ok') return accion('peticion_responder', { id: p.id, ok: true }); const r = await pregunta(`¿Qué problema hay con «${p.peticion}»?`, 'Enviar', 'Cuéntaselo'); return r && accion('peticion_responder', { id: p.id, ok: false, respuesta: r }); })}>cambiar</button></li>`)}</ul></details>`}</section>`;
 }
 const enlaceInv = (j) => `${location.origin}${location.pathname}#/j/${j.codigo}`;
-// Sin registro, la llave es lo único que devuelve a cada uno a su sitio si pierde los datos del navegador.
-const GuardarLlave = ({ j }) => !esDemo(j.codigo) && html`<${Boton} clase="texto" hacer=${async () => await pregunta('Esta llave te devuelve a tu sitio si cambias de móvil o se borran los datos del navegador. Quien la tenga entra como tú: guárdala solo para ti.', 'Guardar mi llave') && compartir('Mi llave personal de «' + j.nombre + '» en Mochuelín:', `${enlaceInv(j)}/llave/${llave(j.codigo)}`, 'Mi llave de Mochuelín', 'Llave copiada. Guárdala en tus notas.')}>Guardar mi llave<//>`;
 function Invitar({ j, cerrar }) {
   const qr = useMemo(() => { const q = qrcode(0, 'M'); q.addData(enlaceInv(j)); q.make(); return q.createSvgTag({ scalable: true, margin: 2 }); }, []);
   return html`<${Hoja} titulo="Invita a la mesa" cerrar=${cerrar}>${esDemo(j.codigo) ? html`<div class="centro"><${Mochuelin} animo="sorpresa" clase="guia"/><p>Esta jornada es de prueba y vive solo en este móvil. Tus amigos de mentira se apuntan solos.</p></div>` : html`
     <p>Mándalo al grupo. Cada uno toca su nombre y ya está dentro.</p><div class="qr" dangerouslySetInnerHTML=${{ __html: qr }}></div>
     <${Boton} clase="gordo" hacer=${() => compartir(`Te invito a «${j.nombre}». Elige quién eres, apunta tu plato y ponle canción:`, enlaceInv(j), j.nombre)}>Compartir invitación<//>
-    <${Boton} clase="texto" hacer=${() => copiar(enlaceInv(j), 'Enlace copiado')}>Copiar enlace<//>
-    ${j.comensales.find((c) => c.id === j.yo)?.anfitrion && html`<div class="guarda-llave"><p><b>Eres el anfitrión: guarda tu llave.</b> No hay contraseñas. Con ella recuperas la jornada desde cualquier móvil.</p><${GuardarLlave} j=${j}/></div>`}`}<//>`;
+    <${Boton} clase="texto" hacer=${() => copiar(enlaceInv(j), 'Enlace copiado')}>Copiar enlace<//>`}<//>`;
 }
 function Mesa({ j, yo, accion, invitar }) {
   const [n, setN] = useState(''); const [ab, setAb] = useState(null); const c = ab && j.comensales.find((x) => x.id === ab);
@@ -256,9 +219,8 @@ function Mesa({ j, yo, accion, invitar }) {
       return html`<li key=${x.id}>${yo.anfitrion && !x.anfitrion ? html`<button onClick=${() => setAb(x.id)}>${cuerpo}</button>` : cuerpo}</li>`; })}</ul>
     <button class="boton gordo" onClick=${invitar}>Invitar</button>
     ${yo.anfitrion && html`<form class="sumar" onSubmit=${(e) => { e.preventDefault(); intenta(async () => (await accion('comensal_nuevo', { nombre: n })) && setN('')); }}><input aria-label="Añadir comensal" required maxlength="30" placeholder="Añadir a alguien" value=${n} onInput=${(e) => setN(e.target.value)}/><button class="boton claro">Añadir</button></form>`}
-    <${GuardarLlave} j=${j}/>
     ${c && html`<${Hoja} titulo=${c.nombre} cerrar=${() => setAb(null)}><div class="centro"><${Mochuelin} color=${c.color} clase="guia"/></div>
-      ${c.vinculado && html`<p>Si ha cambiado de móvil, libera su nombre para que pueda volver a elegirlo. No pierde nada.</p><${Boton} clase="gordo" hacer=${async () => { if (await accion('comensal_liberar', { id: c.id })) setAb(null); }}>Liberar su nombre<//>`}
+      ${c.vinculado && html`<p>Si alguien ha cogido este nombre por error, libéralo para que lo elija otra persona. Sus platos se quedan.</p><${Boton} clase="gordo" hacer=${async () => { if (await accion('comensal_liberar', { id: c.id })) setAb(null); }}>Liberar su nombre<//>`}
       ${j.estado === 'abierta' && html`<${Boton} clase="texto" hacer=${async () => { if (await pregunta(`¿Quitar a ${c.nombre}? También se borra lo que haya apuntado.`) && await accion('comensal_quitar', { id: c.id })) setAb(null); }}>Quitar de la mesa<//>`}<//>`}</section>`;
 }
 function Despensa({ j, yo, accion }) {
@@ -271,17 +233,17 @@ function Despensa({ j, yo, accion }) {
 }
 function Ajustes({ j, accion, cerrar }) {
   const local = (f) => { if (!f) return ''; const d = new Date(f); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
-  const [d, setD] = useState({ nombre: j.nombre, fecha: local(j.fecha), mapa: j.mapa || j.lugar || '', autoria: j.autoria, votaciones: j.votaciones, votos_anonimos: j.votos_anonimos, un_plato: j.un_plato, orden_modo: j.orden_modo });
+  const [d, setD] = useState({ nombre: j.nombre, fecha: local(j.fecha), mapa: j.mapa || j.lugar || '', lugar: j.mapa ? j.lugar || '' : '', autoria: j.autoria, votaciones: j.votaciones, votos_anonimos: j.votos_anonimos, un_plato: j.un_plato, orden_modo: j.orden_modo });
   const set = (x) => setD((a) => ({ ...a, ...x })); const fijo = ['directo', 'terminada'].includes(j.estado);
   return html`<${Hoja} titulo="Ajustes" cerrar=${cerrar}>${!fijo && html`<${Campo} titulo="Nombre"><input maxlength="60" value=${d.nombre} onInput=${(e) => set({ nombre: e.target.value })}/><//>
     <${Campo} titulo="Día y hora"><input type="datetime-local" value=${d.fecha} onInput=${(e) => set({ fecha: e.target.value })}/><//>
-    <${Ubicacion} v=${d.mapa} pon=${(v) => set({ mapa: v })}/><${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${async () => { if (!d.fecha) return aviso('Pon el día y la hora.', true); if (await accion('ajustes', { ...d, lugar: '', fecha: new Date(d.fecha).toISOString() })) { aviso('Guardado'); cerrar(); } }}>Guardar<//>`}
-    <${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Borrar la jornada para todos? No se puede recuperar.')) { await accion('borrar'); olvidar(j.codigo); ir(''); } }}>Borrar la jornada<//><//>`;
+    <${Ubicacion} v=${d.mapa} pon=${(v) => set({ mapa: v })} extra=${d.lugar} ponExtra=${(v) => set({ lugar: v })}/><${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${async () => { if (!d.fecha) return aviso('Pon el día y la hora.', true); if (await accion('ajustes', { ...d, lugar: d.mapa.trim() ? d.lugar : '', fecha: new Date(d.fecha).toISOString() })) { aviso('Guardado'); cerrar(); } }}>Guardar<//>`}
+    <${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Borrar la jornada para todos? No se puede recuperar.')) { await accion('borrar'); olvidar(j.codigo); cuenta.refresca().catch(() => {}); ir(''); } }}>Borrar la jornada<//><//>`;
 }
 
 // ══════════ CARTA ══════════
 const Lienzo = ({ j, id, formato, escala, clase }) => {
-  const r = useRef(); const firma = JSON.stringify([j.nombre, j.fecha, j.lugar, j.estado, j.autoria, j.platos.map((p) => [p.id, p.autor])]);
+  const r = useRef(); const firma = JSON.stringify([j.nombre, j.fecha, j.estado, j.autoria, j.platos.map((p) => [p.id, p.autor])]);
   useEffect(() => { let v = true; dibujar(j, id, formato, escala).then((l) => { if (v && r.current) r.current.replaceChildren(...l); }); return () => { v = false; }; }, [firma, id, formato]);
   return html`<div ref=${r} class=${'lienzo ' + (clase || '')} role="img" aria-label=${'Carta con la plantilla ' + plantilla(id).nombre}></div>`;
 };
@@ -396,12 +358,12 @@ function Jornada({ codigo }) {
   useEffect(() => { document.body.dataset.fase = j && !j.invitacion ? (j.estado === 'directo' ? 'noche' : j.estado === 'terminada' ? 'fiesta' : 'dia') : 'dia'; if (j) document.title = j.nombre + ' · Mochuelín'; return () => { document.body.dataset.fase = 'dia'; document.title = 'Mochuelín · Cenas con banda sonora'; }; }, [j?.estado, j?.nombre]);
   useEffect(() => { document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--fondo').trim()); }, [j?.estado]);
   const accion = useCallback(async (a, d) => { const r = await api(codigo).accion(codigo, llave(codigo), a, d); pon(r); return r; }, [codigo]);
-  if (err) return html`<main class="nada"><${Mochuelin} animo="dormido" clase="grande"/><h1>${err}</h1><button class="boton" onClick=${() => { olvidar(codigo); ir(''); }}>Volver al inicio</button></main>`;
+  if (err) return html`<main class="nada"><${Mochuelin} animo="dormido" clase="grande"/><h1>${err}</h1><button class="boton" onClick=${() => { olvidar(codigo); cuenta.refresca().catch(() => {}); ir(''); }}>Volver al inicio</button></main>`;
   if (!j) return html`<main class="nada"><${Mochuelin} animo="normal" clase="grande"/><p>Poniendo la mesa…</p></main>`;
-  if (j.invitacion) return html`<${Invitacion} j=${j} entrar=${pon}/>`;
+  if (j.invitacion) return html`<${Invitacion} j=${j} entrar=${pon}/><${Empujones} callado=${!cuenta.miCuenta()}/>`;
   const yo = j.comensales.find((c) => c.id === j.yo); const Fase = { abierta: Preparando, cerrada: Preparando, directo: Directo, terminada: Final }[j.estado];
   const dias = j.fecha && Math.ceil((new Date(j.fecha).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
-  return html`<header class="cabecera"><a href="#/" aria-label="Inicio">←</a><div><b>${j.nombre}</b>${j.estado !== 'directo' && html`<small>${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`, dias > 0 && j.estado !== 'terminada' && (dias === 1 ? '¡mañana!' : `faltan ${dias} días`), dias === 0 && j.fecha && '¡es hoy!', j.lugar].filter(Boolean).join(' · ')}</small>`}</div>
+  return html`${!esDemo(codigo) && html`<${Empujones} callado=${j.estado === 'directo'}/>`}<header class="cabecera"><a href="#/" aria-label="Inicio">←</a><div><b>${j.nombre}</b>${j.estado !== 'directo' && html`<small>${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`, dias > 0 && j.estado !== 'terminada' && (dias === 1 ? '¡mañana!' : `faltan ${dias} días`), dias === 0 && j.fecha && '¡es hoy!'].filter(Boolean).join(' · ')}</small>`}</div>
     ${yo.anfitrion && html`<button aria-label="Ajustes" onClick=${() => setAj(true)}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>`}</header>
     <${Fase} key=${j.estado === 'cerrada' ? 'abierta' : j.estado} j=${j} yo=${yo} accion=${accion}/>${aj && html`<${Ajustes} j=${j} accion=${accion} cerrar=${() => setAj(false)}/>`}`;
 }
@@ -410,24 +372,42 @@ function Jornada({ codigo }) {
 function App() {
   const [h, setH] = useState(location.hash);
   useEffect(() => { const f = () => { setH(location.hash); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
-  const [, r, c, l, tok] = h.split('/');
+  const [yo, setYo] = useState(cuenta.miCuenta()); useEffect(() => cuenta.alCambiar(setYo), []);
+  // la mesa se vuelve a pedir al entrar o salir de la cuenta
+  const [, r, c, l, tok] = h.split('/'); const demo = r === 'j' && c && esDemo(c.toLowerCase());
   if (r === 'j' && l === 'llave' && tok) return html`<${Llave} codigo=${c} token=${tok}/>`;
-  return html`${r === 'nueva' ? html`<${Crear}/>` : r === 'j' && c ? html`<${Jornada} key=${c} codigo=${c.toLowerCase()}/>` : r === 'privacidad' ? html`<${Privacidad}/>` : html`<${Portada}/>`}<${Preguntas}/><${Avisos}/>`;
+  const falta = hayServidor && !yo; const pideCuenta = html`<main><button class="atras" onClick=${() => ir('')}>← Inicio</button><${Mochuelin} animo="feliz" clase="guia"/><${Acceso}/></main>`;
+  return html`${r === 'privacidad' ? html`<${Privacidad}/>`
+    : r === 'j' && c ? html`<${Jornada} key=${c + (demo ? '' : yo?.email)} codigo=${c.toLowerCase()}/>`
+    : r === 'nueva' ? (falta ? pideCuenta : html`<${Crear}/>`)
+    : r === 'cuenta' ? (falta ? pideCuenta : html`<${MiCuenta} yo=${yo}/>`)
+    : r === 'admin' && yo?.admin ? html`<${Admin}/>`
+    : html`${hayServidor && html`<${Empujones}/>`}<${Portada} yo=${yo}/>`}<${Preguntas}/><${Avisos}/>`;
 }
-const Legal = () => html`<p class="legal">Al seguir aceptas cómo usamos tus datos y las condiciones de YouTube: <a href="#/privacidad">leer</a>.</p>`;
 function Privacidad() {
   return html`<main class="privacidad"><button class="atras" onClick=${() => (history.length > 1 ? history.back() : ir(''))}>← Volver</button><h1>Privacidad y condiciones</h1>
-    <p>Mochuelín es una aplicación gratuita y sin anuncios propios de Homerlin SL. Para cualquier duda o para borrar tus datos, escribe a través de <a href="https://homerlin.com">homerlin.com</a>.</p>
-    <h2>Qué guardamos</h2><p>Lo que escribís en cada jornada: nombres, platos, fotos, canciones, aportaciones, votos y la dirección, si el anfitrión la pone. Lo ven las personas que entran con la invitación. Se guarda en Supabase, en la Unión Europea, hasta que el anfitrión borra la jornada desde Ajustes. No pedimos correo ni contraseña.</p>
-    <p>En tu móvil se guarda una llave para recordar quién eres en cada jornada. No usamos cookies de publicidad ni de seguimiento.</p>
+    <p>Mochuelín es una aplicación gratuita y sin anuncios propios de Homerlin SL. Para cualquier duda, escribe a través de <a href="https://homerlin.com">homerlin.com</a>.</p>
+    <h2>Qué guardamos</h2><p><b>De tu cuenta:</b> tu correo, tu nombre y cuándo entraste por última vez. Si entras con Google, solo recibimos de Google tu correo y tu nombre. No hay contraseñas: te mandamos un código al correo con Resend.</p>
+    <p><b>De cada jornada:</b> nombres, platos, fotos, canciones, aportaciones, votos y la dirección, si el anfitrión la pone. Lo ven las personas de esa mesa. Quien tiene la invitación ve antes de entrar el título, la fecha y los nombres.</p>
+    <p><b>De los avisos:</b> si los activas, el identificador que tu navegador crea para poder enviártelos. Son recordatorios de tus jornadas y, alguna vez, mensajes de Mochuelín. Los apagas cuando quieras en los ajustes del móvil.</p>
+    <p>Todo está en Supabase, en la Unión Europea. En tu móvil se guarda tu sesión. No usamos cookies de publicidad ni de seguimiento, ni vendemos datos.</p>
+    <h2>Borrar tus datos</h2><p>En Tu cuenta puedes borrar la cuenta entera al momento, con las jornadas que has montado y tus platos y votos en las demás. El anfitrión puede borrar una jornada desde Ajustes.</p>
+    <h2>Direcciones</h2><p>Cuando el anfitrión escribe la dirección, el texto se envía a CartoCiudad, del Instituto Geográfico Nacional, para sugerir calles. No usamos la ubicación de tu móvil.</p>
     <h2>YouTube</h2><p>Las canciones se buscan y suenan con los servicios de la API de YouTube. Al buscar, enviamos a YouTube solo el texto de la búsqueda. Al poner un vídeo, YouTube recibe datos de tu móvil, como la dirección IP, y puede guardar información en él. No accedemos a tu cuenta de YouTube.</p>
     <p>Al usar Mochuelín aceptas las <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">condiciones de YouTube</a>. Consulta también la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">política de privacidad de Google</a>.</p></main>`;
 }
+// Enlaces personales de antes de las cuentas: el sitio pasa a la cuenta de quien lo abre.
 function Llave({ codigo, token }) {
-  const [e, setE] = useState(null);
-  useEffect(() => { api(codigo).ver(codigo, token).then((j) => { if (j.invitacion) setE('Esta llave ya no abre nada.'); else recordar(codigo, token, j); if (!j.invitacion) location.replace('#/j/' + codigo); }).catch((x) => setE(x.message)); }, []);
-  return html`<main class="nada"><${Mochuelin} animo=${e ? 'dormido' : 'normal'} clase="grande"/><p>${e || 'Abriendo…'}</p>${e && html`<a class="boton" href="#/">Inicio</a>`}</main>`;
+  useEffect(() => { recordar(codigo, token, { comensales: [] }); (async () => { if (sesion()) await cuenta.enCuenta('vincular', { codigo, token }).then(() => olvidar(codigo)); })().catch(() => {}).then(() => location.replace('#/j/' + codigo)); }, []);
+  return html`<main class="nada"><${Mochuelin} clase="grande"/><p>Abriendo…</p></main>`;
 }
 
 document.body.dataset.fase = 'dia';
+if (hayServidor) {
+  let mal = null;
+  await cuenta.vueltaDeGoogle().catch((e) => { mal = e.message; });
+  if (!cuenta.miCuenta()) await cuenta.refresca().catch(() => { mal = 'No hay conexión. Prueba otra vez.'; });
+  if (mal) setTimeout(() => aviso(mal, true), 300);
+  cuenta.alDia()?.catch((e) => console.error(e));
+}
 render(html`<${App}/>`, document.getElementById('app'));

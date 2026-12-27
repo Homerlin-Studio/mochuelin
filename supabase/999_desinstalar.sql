@@ -1,4 +1,6 @@
 -- Borra Mochuelín por completo sin tocar nada más de la base de datos.
-drop function if exists public.jg_crear(jsonb), public.jg_ver(text,text,bigint), public.jg_entrar(text,uuid,text),
-  public.jg_foto(text,text,uuid), public.jg_accion(text,text,text,jsonb);
+select cron.unschedule(jobid) from cron.job where jobname = 'mochuelin-recordatorios';
+do $$ declare f regprocedure; begin
+  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'jg\_%' loop execute 'drop function ' || f; end loop;
+end $$;
 drop schema if exists jornadas cascade;

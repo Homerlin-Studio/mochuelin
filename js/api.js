@@ -17,9 +17,20 @@ export function recordar(codigo, token, j) {
   guarda.pon('mias', m);
 }
 export const olvidar = (codigo) => guarda.pon('mias', misJornadas().filter((x) => x.codigo !== codigo));
-export const llave = (codigo) => misJornadas().find((x) => x.codigo === codigo)?.token || null;
 
-async function rpc(fn, args) {
+// ── sesión de la cuenta ──
+// También va en una cookie: el iPhone copia las cookies, y no lo demás, cuando se añade la app a la pantalla de inicio.
+const GALLETA = 'moch_ses', caja = () => `; path=${new URL('.', location.href).pathname}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+export function ponSesion(t) { guarda.pon('ses', t); document.cookie = `${GALLETA}=${t || ''}; max-age=${t ? 31536000 : 0}${caja()}`; }
+export function sesion() {
+  const s = guarda.lee('ses', null); if (s) return s;
+  const c = document.cookie.match(/(?:^|; )moch_ses=([a-f0-9]{64})/)?.[1]; if (c) guarda.pon('ses', c);
+  return c || null;
+}
+export const llave = (codigo) => (!esDemo(codigo) && sesion()) || misJornadas().find((x) => x.codigo === codigo)?.token || null;
+
+
+export async function rpc(fn, args) {
   let r;
   try {
     r = await fetch(`${CONFIG.supabaseUrl}/rest/v1/rpc/${fn}`, {
@@ -39,9 +50,9 @@ async function rpc(fn, args) {
   return d;
 }
 const servidor = {
-  crear: (datos) => rpc('jg_crear', { datos }),
+  crear: (datos) => rpc('jg_crear', { datos, sesion: sesion() }),
   ver: (codigo, token, rev) => rpc('jg_ver', { codigo, token, rev }),
-  entrar: (codigo, comensal, nombre) => rpc('jg_entrar', { codigo, comensal, nombre }),
+  entrar: (codigo, comensal, nombre) => rpc('jg_entrar', { codigo, comensal, nombre, sesion: sesion() }),
   accion: (codigo, token, accion, datos = {}) => rpc('jg_accion', { codigo, token, accion, datos }),
   foto: (codigo, token, foto) => rpc('jg_foto', { codigo, token, foto }),
 };

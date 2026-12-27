@@ -135,7 +135,7 @@ export async function dibujar(j, idPlantilla, formato, escala = 1) {
   const T = plantilla(idPlantilla); await cargarFuentes([...new Set(['titulo', 'fecha', 'sec', 'plato', 'desc', 'can'].map((k) => T[k][0]))]);
   const [, W, H] = FORMATOS[formato];
   const f = j.fecha && new Date(j.fecha);
-  const cab = { nombre: j.nombre, sub: [f && f.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' }), j.lugar].filter(Boolean).join(' · ') };
+  const cab = { nombre: j.nombre, sub: [f && f.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })].filter(Boolean).join(' · ') };
   const platos = j.platos.map((p, i) => ({ ...p, n: i + 1, cancion: p.cancion && [p.cancion.titulo, p.cancion.artista].filter(Boolean).join(', '), autor: p.autor && j.comensales.find((x) => x.id === p.autor)?.nombre }));
   // En la carta la autoría sigue la norma de la jornada, también para el plato de quien la mira
   if (j.autoria !== 'nombre' && !(j.autoria === 'final' && j.estado === 'terminada')) platos.forEach((p) => { p.autor = null; });
