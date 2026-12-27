@@ -56,6 +56,16 @@ const Opciones = ({ titulo, valor, cambia, lista }) => html`<fieldset class="opc
   <label class=${v === valor ? 'on' : ''}><input type="radio" name=${titulo} checked=${v === valor} onChange=${() => cambia(v)}/><b>${t}</b>${n && html`<small>${n}</small>`}</label>`)}</fieldset>`;
 const Campo = ({ titulo, nota, children }) => html`<label class="campo"><span>${titulo}${nota && html` <small>${nota}</small>`}</span>${children}</label>`;
 
+// Google Maps: vale una dirección, unas coordenadas o el enlace que da «Compartir»
+const ENLACE_MAPS = /https:\/\/(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.|maps\.)?google\.[a-z]{2,3}(?:\.[a-z]{2})?\/maps)[^\s]*/i;
+const enMaps = (t) => t.match(ENLACE_MAPS)?.[0] || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(t);
+function Ubicacion({ v, pon }) {
+  const aqui = () => new Promise((ok, no) => { if (!navigator.geolocation) return no(new Error('Este móvil no comparte la ubicación.')); navigator.geolocation.getCurrentPosition((p) => { pon(`${p.coords.latitude.toFixed(5)},${p.coords.longitude.toFixed(5)}`); ok(); }, () => no(Object.assign(new Error('No he podido ver dónde estás. Escribe la dirección.'), { nuestro: true })), { enableHighAccuracy: true, timeout: 12000 }); });
+  return html`<div class="ubicacion"><${Campo} titulo="Ubicación en Google Maps" nota="opcional"><input maxlength="400" placeholder="Dirección o enlace de Maps" value=${v} onInput=${(e) => pon(e.target.value)}/><//>
+    <div class="fila"><${Boton} clase="chico claro" hacer=${aqui}>Usar donde estoy ahora<//>${v.trim() && html`<a class="boton chico claro" href=${enMaps(v)} target="_blank" rel="noopener">Comprobar en Maps</a>`}</div></div>`;
+}
+const Llegar = ({ j }) => j.mapa && html`<a class="llegar" href=${enMaps(j.mapa)} target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 22s7-7.2 7-12.5A7 7 0 0 0 5 9.5C5 14.8 12 22 12 22z" fill="#E63B24"/><circle cx="12" cy="9.5" r="2.7" fill="#fff"/></svg><span><b>Cómo llegar</b><small>${j.lugar || 'Abrir en Google Maps'}</small></span></a>`;
+
 async function compartir(texto, url, titulo) {
   if (navigator.share) { try { await navigator.share({ title: titulo, text: texto, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   await copiar(url ? `${texto} ${url}` : texto, 'Copiado. Pégalo en el grupo.');
@@ -88,7 +98,7 @@ function Portada() {
   const [mias, setMias] = useState(misJornadas()); const [cod, setCod] = useState('');
   const abrir = (e) => { e.preventDefault(); const c = (cod.match(/#\/j\/([a-z0-9]+)/i)?.[1] || cod).trim().toLowerCase(); if (/^[a-z0-9]{6,20}$/.test(c)) ir('j/' + c); else aviso('Ese enlace no parece de una jornada.', true); };
   const prueba = async () => {
-    const r = await api('prueba').crear({ nombre: 'Cena de prueba', anfitrion: 'Tú', comensales: ['Marta', 'Íñigo', 'Begoña', 'Toni', 'Ana', 'Luis'], fecha: new Date(Date.now() + 864e5 * 6).toISOString(), lugar: 'Tu casa', autoria: 'final', votaciones: true, votos_anonimos: false, un_plato: false, orden_modo: 'sistema' });
+    const r = await api('prueba').crear({ nombre: 'Cena de prueba', anfitrion: 'Tú', comensales: ['Marta', 'Íñigo', 'Begoña', 'Toni', 'Ana', 'Luis'], fecha: new Date(Date.now() + 864e5 * 6).toISOString(), lugar: 'Tu casa', mapa: 'Puerta del Sol, Madrid', autoria: 'final', votaciones: true, votos_anonimos: false, un_plato: false, orden_modo: 'sistema' });
     recordar(r.codigo, r.token, r.jornada); ir('j/' + r.codigo);
   };
   return html`<main class="portada">
@@ -117,7 +127,7 @@ function Reglas({ d, set }) {
 }
 function Crear() {
   const [paso, setPaso] = useState(0); const [n, setN] = useState('');
-  const [d, setD] = useState({ nombre: '', anfitrion: guarda.lee('nombre', ''), fecha: '', lugar: '', comensales: [], autoria: 'nombre', votaciones: true, votos_anonimos: true, un_plato: false, orden_modo: 'sistema' });
+  const [d, setD] = useState({ nombre: '', anfitrion: guarda.lee('nombre', ''), fecha: '', lugar: '', mapa: '', comensales: [], autoria: 'nombre', votaciones: true, votos_anonimos: true, un_plato: false, orden_modo: 'sistema' });
   const set = (x) => setD((a) => ({ ...a, ...x }));
   const sumar = () => { const t = n.trim(); if (!t) return true; if ([d.anfitrion, ...d.comensales].some((c) => c.trim().toLowerCase() === t.toLowerCase())) { aviso('Ese nombre ya está en la mesa.', true); return false; } set({ comensales: [...d.comensales, t] }); setN(''); return true; };
   const sigue = (e) => { e?.preventDefault(); setPaso(paso + 1); scrollTo(0, 0); };
@@ -133,6 +143,7 @@ function Crear() {
       <${Campo} titulo="Tu nombre" nota="eres el anfitrión"><input required maxlength="30" autocomplete="given-name" value=${d.anfitrion} onInput=${(e) => set({ anfitrion: e.target.value })}/><//>
       <${Campo} titulo="Día y hora" nota="opcional"><input type="datetime-local" value=${d.fecha} onInput=${(e) => set({ fecha: e.target.value })}/><//>
       <${Campo} titulo="Dónde" nota="opcional"><input maxlength="120" placeholder="En mi casa" value=${d.lugar} onInput=${(e) => set({ lugar: e.target.value })}/><//>
+      <${Ubicacion} v=${d.mapa} pon=${(v) => set({ mapa: v })}/>
       <button class="boton gordo">Siguiente</button></form>`}
     ${paso === 1 && html`<form onSubmit=${(e) => { e.preventDefault(); sumar(); }}><h1>¿Quién se sienta a la mesa?</h1>
       <div class="sumar"><input aria-label="Nombre del comensal" maxlength="30" placeholder="Nombre" value=${n} onInput=${(e) => setN(e.target.value)}/><button class="boton">Añadir</button></div>
@@ -254,11 +265,11 @@ function Despensa({ j, yo, accion }) {
 }
 function Ajustes({ j, accion, cerrar }) {
   const local = (f) => { if (!f) return ''; const d = new Date(f); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
-  const [d, setD] = useState({ nombre: j.nombre, fecha: local(j.fecha), lugar: j.lugar || '', autoria: j.autoria, votaciones: j.votaciones, votos_anonimos: j.votos_anonimos, un_plato: j.un_plato, orden_modo: j.orden_modo });
+  const [d, setD] = useState({ nombre: j.nombre, fecha: local(j.fecha), lugar: j.lugar || '', mapa: j.mapa || '', autoria: j.autoria, votaciones: j.votaciones, votos_anonimos: j.votos_anonimos, un_plato: j.un_plato, orden_modo: j.orden_modo });
   const set = (x) => setD((a) => ({ ...a, ...x })); const fijo = ['directo', 'terminada'].includes(j.estado);
   return html`<${Hoja} titulo="Ajustes" cerrar=${cerrar}>${!fijo && html`<${Campo} titulo="Nombre"><input maxlength="60" value=${d.nombre} onInput=${(e) => set({ nombre: e.target.value })}/><//>
     <${Campo} titulo="Día y hora"><input type="datetime-local" value=${d.fecha} onInput=${(e) => set({ fecha: e.target.value })}/><//><${Campo} titulo="Dónde"><input maxlength="120" value=${d.lugar} onInput=${(e) => set({ lugar: e.target.value })}/><//>
-    <${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${async () => { if (await accion('ajustes', { ...d, fecha: d.fecha ? new Date(d.fecha).toISOString() : '' })) { aviso('Guardado'); cerrar(); } }}>Guardar<//>`}
+    <${Ubicacion} v=${d.mapa} pon=${(v) => set({ mapa: v })}/><${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${async () => { if (await accion('ajustes', { ...d, fecha: d.fecha ? new Date(d.fecha).toISOString() : '' })) { aviso('Guardado'); cerrar(); } }}>Guardar<//>`}
     <${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Borrar la jornada para todos? No se puede recuperar.')) { await accion('borrar'); olvidar(j.codigo); ir(''); } }}>Borrar la jornada<//><//>`;
 }
 
@@ -302,7 +313,7 @@ function Preparando({ j, yo, accion }) {
   };
   const grupo = (t) => j.platos.filter((p) => p.tipo === t); const mueve = cerrada && yo.anfitrion && j.orden_modo === 'anfitrion' ? mover : null;
   return html`<main class="jornada">
-    ${tab === 'menu' && html`${yo.anfitrion && html`<${Peticiones} j=${j} accion=${accion}/>`}
+    ${tab === 'menu' && html`<${Llegar} j=${j}/>${yo.anfitrion && html`<${Peticiones} j=${j} accion=${accion}/>`}
       ${!cerrada && html`<section><h2>El menú se está cocinando</h2>
         <div class="avance"><i style=${`width:${100 * han / j.comensales.length}%`}></i><span>${han} de ${j.comensales.length} ya traen plato</span></div>
         ${(!j.un_plato || !mios.length) && html`<button class="boton gordo" onClick=${() => setEd({})}>${mios.length ? 'Añadir otro plato' : 'Añadir mi plato'}</button>`}

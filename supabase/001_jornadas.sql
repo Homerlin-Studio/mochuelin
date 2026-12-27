@@ -13,6 +13,7 @@ create table jornadas.jornada (
   nombre text not null check (char_length(nombre) between 1 and 60),
   fecha timestamptz,
   lugar text check (char_length(lugar) <= 120),
+  mapa text check (char_length(mapa) <= 400), -- dirección, coordenadas o enlace de Google Maps
   autoria text not null default 'nombre' check (autoria in ('nombre','final','secreto')),
   votaciones boolean not null default true,
   votos_anonimos boolean not null default true,
@@ -121,7 +122,7 @@ $$ begin raise exception using errcode = 'P0001', message = m; end $$;
 create function jornadas.vista(j jornadas.jornada, yo jornadas.comensal) returns jsonb
 language sql stable set search_path = '' as $$
   select jsonb_build_object(
-    'codigo', j.codigo, 'nombre', j.nombre, 'fecha', j.fecha, 'lugar', j.lugar,
+    'codigo', j.codigo, 'nombre', j.nombre, 'fecha', j.fecha, 'lugar', j.lugar, 'mapa', j.mapa,
     'autoria', j.autoria, 'votaciones', j.votaciones, 'votos_anonimos', j.votos_anonimos,
     'un_plato', j.un_plato, 'orden_modo', j.orden_modo, 'estado', j.estado,
     'plantilla', j.plantilla, 'formato', j.formato, 'playlist', j.playlist,
@@ -174,9 +175,9 @@ begin
   if jsonb_typeof(coalesce(datos->'comensales', '[]')) <> 'array' or jsonb_array_length(coalesce(datos->'comensales', '[]')) > 40 then
     perform jornadas.falla('Como mucho 40 comensales.');
   end if;
-  insert into jornadas.jornada (codigo, nombre, fecha, lugar, autoria, votaciones, votos_anonimos, un_plato, orden_modo)
+  insert into jornadas.jornada (codigo, nombre, fecha, lugar, mapa, autoria, votaciones, votos_anonimos, un_plato, orden_modo)
   values (jornadas.nuevo_codigo(), jornadas.limpio(datos->>'nombre'), nullif(datos->>'fecha','')::timestamptz,
-    jornadas.limpio(datos->>'lugar'), coalesce(datos->>'autoria','nombre'),
+    jornadas.limpio(datos->>'lugar'), jornadas.limpio(datos->>'mapa'), coalesce(datos->>'autoria','nombre'),
     coalesce((datos->>'votaciones')::boolean, true), coalesce((datos->>'votos_anonimos')::boolean, true),
     coalesce((datos->>'un_plato')::boolean, false), coalesce(datos->>'orden_modo','sistema'))
   returning * into j;
@@ -331,6 +332,7 @@ begin
     update jornadas.jornada x set nombre = coalesce(jornadas.limpio(datos->>'nombre'), x.nombre),
       fecha = case when datos ? 'fecha' then nullif(datos->>'fecha','')::timestamptz else x.fecha end,
       lugar = case when datos ? 'lugar' then jornadas.limpio(datos->>'lugar') else x.lugar end,
+      mapa = case when datos ? 'mapa' then jornadas.limpio(datos->>'mapa') else x.mapa end,
       autoria = coalesce(datos->>'autoria', x.autoria),
       votaciones = coalesce((datos->>'votaciones')::boolean, x.votaciones),
       votos_anonimos = coalesce((datos->>'votos_anonimos')::boolean, x.votos_anonimos),

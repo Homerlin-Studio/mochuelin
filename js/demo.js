@@ -65,7 +65,7 @@ export const demo = {
     if (!limpio(d.nombre)) falla('Ponle nombre a la jornada.');
     if (!limpio(d.anfitrion)) falla('Falta tu nombre.');
     const yo = id(); const vistos = new Set([d.anfitrion.trim().toLowerCase()]);
-    const j = { codigo: 'prueba' + id().slice(0, 5), nombre: d.nombre.trim(), fecha: d.fecha || null, lugar: limpio(d.lugar),
+    const j = { codigo: 'prueba' + id().slice(0, 5), nombre: d.nombre.trim(), fecha: d.fecha || null, lugar: limpio(d.lugar), mapa: limpio(d.mapa),
       autoria: d.autoria, votaciones: d.votaciones, votos_anonimos: d.votos_anonimos, un_plato: d.un_plato, orden_modo: d.orden_modo,
       estado: 'abierta', plantilla: 'mantel', formato: 'a4', playlist: null, plato_actual: null, votando: false, rev: 0, yo,
       comensales: [{ id: yo, nombre: d.anfitrion.trim(), anfitrion: true, color: 0, vinculado: true }],
@@ -112,7 +112,7 @@ export const demo = {
         if (!d.ok && !limpio(d.respuesta)) falla('Cuéntale cuál es el problema.');
         p.peticion_estado = d.ok ? 'ok' : 'problema'; p.peticion_respuesta = limpio(d.respuesta);
       },
-      ajustes() { for (const k of ['nombre', 'fecha', 'lugar', 'autoria', 'votaciones', 'votos_anonimos', 'un_plato', 'orden_modo']) if (k in d) j[k] = d[k]; },
+      ajustes() { for (const k of ['nombre', 'fecha', 'lugar', 'mapa', 'autoria', 'votaciones', 'votos_anonimos', 'un_plato', 'orden_modo']) if (k in d) j[k] = d[k]; },
       comensal_nuevo() {
         const n = limpio(d.nombre) || falla('Escribe un nombre.');
         if (j.comensales.some((c) => c.nombre.toLowerCase() === n.toLowerCase())) falla('Ya hay alguien con ese nombre.');

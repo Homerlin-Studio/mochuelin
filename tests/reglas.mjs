@@ -1,7 +1,7 @@
 // Comprueba en el servidor las reglas que no pueden depender del navegador.
 import assert from 'node:assert/strict';
-const U = 'http://localhost:8090/rest/v1/rpc/';
-const f = async (fn, a) => { const r = await fetch(U + fn, { method: 'POST', body: JSON.stringify(a) }); const d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.message), { code: d.code }); return d; };
+const U = (process.env.URL_API || 'http://localhost:8090') + '/rest/v1/rpc/'; const K = process.env.CLAVE || 'x';
+const f = async (fn, a) => { const r = await fetch(U + fn, { method: 'POST', headers: { apikey: K, 'Content-Type': 'application/json' }, body: JSON.stringify(a) }); const d = await r.json(); if (!r.ok) throw Object.assign(new Error(d.message), { code: d.code }); return d; };
 const no = (p, re) => assert.rejects(p, (e) => { assert.match(e.message, re); return true; });
 const ok = (t) => console.log('✓', t);
 const jornada = async (x = {}) => { const h = await f('jg_crear', { datos: { nombre: 'Prueba', anfitrion: 'Ana', comensales: ['Bea', 'Ciro', 'bea', ' '], autoria: 'final', votaciones: true, votos_anonimos: true, un_plato: true, orden_modo: 'sistema', ...x } });
@@ -35,4 +35,6 @@ await Promise.all([C('votar', { id: pb.id, estrellas: 2 }), D('votar', { id: pb.
 v = await A('terminar'); q = v.platos.find((p) => p.id === pb.id); assert.equal(q.media, 4.67); assert.equal(q.cincos, 2); assert.equal(q.votos, null); assert.equal(q.autor, id('Bea')); ok('al terminar: media, autor descubierto y votos secretos ocultos');
 const s = await jornada({ autoria: 'secreto', votos_anonimos: false }); await s.A('plato_guardar', P('X')); const t = (await f('jg_entrar', { codigo: s.c, nombre: 'Zoe' })).token; const Z = s.ac(t); v = await Z('aporte_nuevo', { texto: 'hielo' }); await s.A('cerrar', { orden: [v.platos[0].id] }); await s.A('empezar'); await s.A('servir', { id: v.platos[0].id }); await s.A('abrir_votos'); await Z('votar', { id: v.platos[0].id, estrellas: 3 }); await s.A('terminar'); v = await f('jg_ver', { codigo: s.c, token: t }); assert.equal(v.platos[0].autor, null); assert.equal(v.platos[0].votos[0].e, 3); ok('modo «nunca»: el autor no se revela; votos públicos sí');
 const z = v.comensales.find((x) => x.nombre === 'Zoe').id; await s.A('comensal_liberar', { id: z }); await no(Z('aporte_nuevo', { texto: 'a' }), /vinculado/); await f('jg_entrar', { codigo: s.c, comensal: z }); ok('liberar un nombre para cambiar de móvil');
+v = await s.A('peticion_responder', { id: '00000000-0000-0000-0000-000000000000', ok: true });
+const m = await jornada({ mapa: 'Calle Mayor 1' }); assert.equal(m.h.jornada.mapa, 'Calle Mayor 1'); assert.ok(!('mapa' in await f('jg_ver', { codigo: m.c }))); assert.equal((await m.A('ajustes', { mapa: '40.1,-3.2' })).mapa, '40.1,-3.2'); await m.A('borrar'); ok('la ubicación solo la ve quien ya está en la mesa');
 await s.A('borrar'); await no(f('jg_ver', { codigo: s.c }), /No encontramos/); await A('borrar'); ok('borrar'); 
