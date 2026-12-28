@@ -6,7 +6,8 @@ import * as cuenta from './cuenta.js';
 import { Acceso, Empujones, MiCuenta, Admin } from './pantallas-cuenta.js';
 import { Mochuelin, Estrellas, Votar, PLUMAS } from './mochuelin.js';
 import { avatar } from './avatares.js';
-import { CATEGORIAS, adivinar, categoria, ordenar, clasificar } from './orden.js';
+import { CATEGORIAS, adivinar, ordenar, clasificar } from './orden.js';
+import { DIBUJOS, dibujoDe, dibujoDelPlato, partes, svg } from './dibujos.js';
 import { PLANTILLAS, FORMATOS, plantilla, dibujar, pdf, imagen } from './carta.js';
 import * as musica from './musica.js';
 import { sugiere, enTexto } from './direccion.js';
@@ -49,14 +50,14 @@ async function entregar(blob, nombre) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
+const Dibujo = ({ id }) => html`<span class="dibujo" dangerouslySetInnerHTML=${{ __html: svg(id) }}></span>`;
 // El plato es también un disco: asoma por detrás y, cuando suena, gira.
 function Disco({ p, codigo, girando, clase = '' }) {
   const [foto, setFoto] = useState(null);
   useEffect(() => { let v = true; setFoto(null); if (p.foto) verFoto(codigo, p.foto).then((d) => v && setFoto(d)).catch(() => {}); return () => { v = false; }; }, [p.foto]);
-  const [, emoji] = categoria(p.tipo, p.categoria);
   return html`<div class=${cx('disco', clase, girando && 'gira')} aria-hidden="true">
     ${p.cancion && html`<div class="vinilo"><i style=${p.cancion.portada ? `background-image:url("${p.cancion.portada}")` : ''}></i></div>`}
-    <div class="plato"><div class="comida" style=${foto ? `background-image:url("${foto}")` : ''}>${!foto && html`<span>${emoji}</span>`}</div></div></div>`;
+    <div class="plato"><div class="comida" style=${foto ? `background-image:url("${foto}")` : ''}>${!foto && html`<${Dibujo} id=${dibujoDelPlato(p)}/>`}</div></div></div>`;
 }
 const Cancion = ({ c }) => c && html`<p class="cancion"><span aria-hidden="true">♪</span> ${[c.titulo || 'Canción sin título', c.artista].filter(Boolean).join(', ')}</p>`;
 // El avatar del perfil o, mientras no lo haya, uno al azar que siempre es el mismo para esa persona
@@ -139,22 +140,32 @@ function Invitacion({ j, entrar }) {
 }
 
 // ══════════ EDITOR DE PLATO ══════════
+function ElegirDibujo({ tipo, puesto, pon, cerrar }) {
+  const lado = tipo === 'postre' ? 2 : 1; const todos = Object.entries(DIBUJOS);
+  const grupos = [...CATEGORIAS[tipo].map(([k, , t]) => [t, todos.filter(([, d]) => d[lado] === k)]), [tipo === 'postre' ? 'De los principales' : 'De los postres', todos.filter(([, d]) => !d[lado])]].filter(([, l]) => l.length);
+  return html`<${Hoja} titulo="Elige el dibujo" cerrar=${cerrar}><button type="button" class="boton claro" onClick=${() => { pon(null); cerrar(); }}>Que lo elija Mochuelín</button>
+    ${grupos.map(([t, l]) => html`<section key=${t}><h3>${t}</h3><div class="dibujos">${l.map(([id, d]) => html`<button type="button" key=${id} aria-pressed=${puesto === id} class=${puesto === id ? 'on' : ''} onClick=${() => { pon(id); cerrar(); }}><${Dibujo} id=${id}/><small>${d[0]}</small></button>`)}</div></section>`)}<//>`;
+}
 function EditarPlato({ j, plato, cerrar, accion }) {
-  const [d, setD] = useState(() => ({ tipo: 'principal', titulo: '', como_comer: '', cancion: null, peticion: '', categoria: null, ...plato }));
+  const [d, setD] = useState(() => ({ tipo: 'principal', titulo: '', como_comer: '', cancion: null, peticion: '', categoria: null, ...plato, ...(plato && { categoria: partes(plato.categoria).cat }) }));
+  const [dib, setDib] = useState(plato ? partes(plato.categoria).dib : null); const [elige, setElige] = useState(false);
   const [foto, setFoto] = useState(undefined); const [vieja, setVieja] = useState(null); const [pide, setPide] = useState(!!plato?.peticion); const [manual, setManual] = useState(!!plato);
   useEffect(() => { if (plato?.foto) verFoto(j.codigo, plato.foto).then(setVieja).catch(() => {}); }, []);
   const set = (x) => setD((a) => ({ ...a, ...x }));
   const idea = adivinar(d.tipo, d.titulo); const cat = (manual && d.categoria) || idea || 'otro';
+  const sale = dibujoDelPlato({ tipo: d.tipo, titulo: d.titulo, categoria: dib ? cat + ':' + dib : cat });
   const imagenes = foto !== undefined ? foto : vieja;
   const guardar = async () => {
-    const r = await accion('plato_guardar', { ...(plato && { id: plato.id }), tipo: d.tipo, titulo: d.titulo, como_comer: d.como_comer, categoria: cat, cancion: d.cancion, peticion: pide ? d.peticion : null, ...(foto !== undefined && { foto }) });
+    const r = await accion('plato_guardar', { ...(plato && { id: plato.id }), tipo: d.tipo, titulo: d.titulo, como_comer: d.como_comer, categoria: dib ? cat + ':' + dib : cat, cancion: d.cancion, peticion: pide ? d.peticion : null, ...(foto !== undefined && { foto }) });
     if (r) { aviso(plato ? 'Plato actualizado' : '¡Plato a la mesa!'); cerrar(); }
   };
   return html`<${Hoja} titulo=${plato ? 'Tu plato' : 'Nuevo plato'} cerrar=${cerrar}>
     <div class="dos">${[['principal', '🍽️', 'Plato principal'], ['postre', '🍰', 'Postre']].map(([v, e, t]) => html`<button type="button" aria-pressed=${d.tipo === v} class=${d.tipo === v ? 'on' : ''} onClick=${() => { set({ tipo: v, categoria: null }); setManual(false); }}><i>${e}</i>${t}</button>`)}</div>
     <${Campo} titulo="¿Cómo se llama?"><input maxlength="80" placeholder="Mejillón sobre puré de coliflor" value=${d.titulo} onInput=${(e) => set({ titulo: e.target.value })}/><//>
     <div class="foto-campo">${imagenes ? html`<div class="foto-vista"><img src=${imagenes} alt="Foto de tu plato"/><button type="button" class="boton claro" onClick=${() => setFoto(null)}>Quitar foto</button></div>`
-      : html`<label class="foto-pon"><input type="file" accept="image/*" onChange=${async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await intenta(async () => setFoto(await encoger(f))); }}/><span aria-hidden="true">📷</span> Poner una foto <small>opcional</small></label>`}</div>
+      : html`<label class="foto-pon"><input type="file" accept="image/*" onChange=${async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await intenta(async () => setFoto(await encoger(f))); }}/><span aria-hidden="true">📷</span> Poner una foto <small>opcional</small></label>
+      ${d.titulo.trim() && html`<div class="sin-foto"><div class="plato"><div class="comida"><${Dibujo} id=${sale}/></div></div><p>${dib || dibujoDe(d.tipo, d.titulo) ? 'Sin foto, saldrá este dibujo.' : 'Sin foto, saldrá este dibujo. Puedes elegir otro que le vaya mejor.'}</p><button type="button" class="boton chico claro" onClick=${() => setElige(true)}>Cambiar</button></div>`}`}</div>
+    ${elige && html`<${ElegirDibujo} tipo=${d.tipo} puesto=${sale} pon=${setDib} cerrar=${() => setElige(false)}/>`}
     <${Campo} titulo="¿Cómo se come?" nota="opcional"><textarea maxlength="280" rows="3" placeholder="De un solo bocado, para fundir la suavidad del puré con la intensidad del mejillón" value=${d.como_comer || ''} onInput=${(e) => set({ como_comer: e.target.value })}/><//>
     <${ElegirCancion} j=${j} c=${d.cancion} pon=${(c) => set({ cancion: c })}/>
     <fieldset class="chips"><legend>¿Qué tipo de plato es? <small>${!manual && idea ? 'Mochuelín cree que es esto' : 'sirve para ordenar el menú'}</small></legend>

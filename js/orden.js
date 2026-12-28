@@ -1,3 +1,4 @@
+import { DIBUJOS, dibujoDe, partes } from './dibujos.js';
 // Criterio de la casa: de lo fresco y ligero a lo potente, y el dulce al final.
 export const CATEGORIAS = {
   principal: [
@@ -31,11 +32,12 @@ const PISTAS = {
   ],
 };
 export function adivinar(tipo, titulo) {
+  const dib = dibujoDe(tipo, titulo); const suya = dib && DIBUJOS[dib][tipo === 'postre' ? 2 : 1]; if (suya) return suya;
   const t = (titulo || '').toLowerCase();
   const p = PISTAS[tipo].find(([, re]) => re.test(t));
   return p ? p[0] : null;
 }
-export const categoria = (tipo, id) => CATEGORIAS[tipo].find((c) => c[0] === id) || CATEGORIAS[tipo].find((c) => c[0] === 'otro');
+export const categoria = (tipo, id) => CATEGORIAS[tipo].find((c) => c[0] === partes(id).cat) || CATEGORIAS[tipo].find((c) => c[0] === 'otro');
 const FUERTE = /picant|frit|brasa|asad|salsa|trufa|ahumad|estofad|horno|especiad/;
 export function ordenar(platos) {
   const peso = (p) => (p.tipo === 'postre' ? 100 : 0) + categoria(p.tipo, p.categoria)[3]

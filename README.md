@@ -32,3 +32,4 @@ Letras: Google Fonts (licencia OFL y Apache). Bibliotecas: Preact, HTM y qrcode-
 - `js/avatares.js`: catálogo de mochuelines por categorías, hecho de piezas reutilizables. Para añadir uno basta una línea en `CATEGORIAS`; las claves son letras minúsculas y no se cambian, porque se guardan en la cuenta.
 - `supabase/004_autores.sql`: retira el modo «autor siempre secreto». Al terminar, los nombres se ven siempre.
 - `supabase/003_avatares.sql`: guarda el avatar elegido. Sin él, la web da a cada persona uno al azar.
+- `js/dibujos.js`: dibujo de cada plato sin foto, elegido por las palabras del título. Para que reconozca una comida nueva basta añadir la palabra a la lista de su dibujo.
