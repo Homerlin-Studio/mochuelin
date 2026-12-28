@@ -21,7 +21,7 @@ Letras: Google Fonts (licencia OFL y Apache). Bibliotecas: Preact, HTM y qrcode-
 
 ## Cuentas y notificaciones
 
-- `supabase/002_cuentas.sql`: cuentas propias (no usa Supabase Auth), sesiones, notificaciones, recordatorios y administración. Cambia `CORREO_ADMIN` antes de ejecutarlo.
+- `supabase/002_cuentas.sql`: cuentas propias (no usa Supabase Auth), sesiones, notificaciones, recordatorios y administración. Cambia `CORREO_ADMIN` antes de ejecutarlo. Para poner la contraseña de la administración sin correo: `select jornadas.codigo_admin();` en el editor SQL y, en la web, «He olvidado la contraseña» → «Ya tengo un código».
 - `supabase/functions/jg-cuenta`: correo y contraseña (un código solo para confirmar o recuperar), entrada con Google, envío de notificaciones. Sin verificación de JWT. Secretos: `MOCHUELIN_RESEND_KEY` y, para Google, `MOCHUELIN_GOOGLE_ID`.
 - `pg_cron` llama a la función cada 15 minutos para los recordatorios.
 - `js/direccion.js`: sugerencias de direcciones con CartoCiudad (IGN, CC BY 4.0).

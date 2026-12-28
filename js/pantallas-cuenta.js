@@ -18,7 +18,7 @@ function Clave({ titulo, v, pon, nueva, avisa }) {
 }
 export function Acceso({ titulo, nota }) {
   const [conf, setConf] = useState(null); const [email, setEmail] = useState(guarda.lee('email', '')); const [modo, setModo] = useState(email ? 'entrar' : 'crear'); // crear · entrar · olvido · codigo
-  const [tipo, setTipo] = useState('crear'); const [clave, setClave] = useState(''); const [codigo, setCodigo] = useState(''); const [nombre, setNombre] = useState(''); const [falta, setFalta] = useState(0); const [avisa, setAvisa] = useState(false);
+  const [tipo, setTipo] = useState('crear'); const [clave, setClave] = useState(''); const [codigo, setCodigo] = useState(''); const [nombre, setNombre] = useState(''); const [falta, setFalta] = useState(0); const [avisa, setAvisa] = useState(false); const [mandado, setMandado] = useState(true);
   useEffect(() => { cuenta.config().then(setConf).catch(() => {}); }, []);
   useEffect(() => { if (falta > 0) { const t = setTimeout(() => setFalta(falta - 1), 1000); return () => clearTimeout(t); } }, [falta]);
   const no = (m) => { setAvisa(true); throw Object.assign(new Error(m), { nuestro: true }); };
@@ -27,7 +27,7 @@ export function Acceso({ titulo, nota }) {
   const cambia = (m) => { setModo(m); setAvisa(false); };
   const pide = async () => {
     if (tipo === 'crear') await cuenta.alta(email, clave, nombre); else await cuenta.olvido(email);
-    guarda.pon('email', email.trim()); setCodigo(''); setFalta(60); cambia('codigo');
+    guarda.pon('email', email.trim()); setCodigo(''); setMandado(true); setFalta(60); cambia('codigo');
   };
   const hacer = {
     crear: async () => { if (!nombre.trim()) no('Escribe tu nombre.'); correoBien(); claveBien(); try { await pide(); } catch (e) { if (e.clave === 'existe') cambia('entrar'); throw e; } },
@@ -35,13 +35,13 @@ export function Acceso({ titulo, nota }) {
     olvido: async () => { correoBien(); setClave(''); await pide(); },
     codigo: async () => { if (codigo.length !== 6) no('El código tiene 6 cifras.'); if (tipo === 'olvido') claveBien(); const c = await cuenta.confirma(email, codigo, tipo === 'olvido' ? clave : null); aviso(tipo === 'olvido' ? 'Contraseña cambiada' : `¡Qué bien que hayas venido, ${c.nombre}!`); },
   }[modo];
-  const envia = (e) => { e.preventDefault(); e.target.querySelector('.boton.gordo').click(); };
+  const envia = (e) => e.preventDefault(); // Intro pulsa el botón de tipo submit, que ya hace el trabajo
   const elCorreo = html`<${Campo} titulo="Tu correo"><input type="email" name="email" autocomplete=${modo === 'olvido' ? 'email' : 'username'} autocapitalize="none" maxlength="200" placeholder="nombre@correo.es" value=${email} onInput=${(e) => setEmail(e.target.value)}/><//>`;
-  if (modo === 'codigo') return html`<section class="acceso"><h2>${tipo === 'olvido' ? 'Contraseña nueva' : 'Confirma tu correo'}</h2><p>He mandado un código a <b>${email.trim()}</b>. Si no lo ves, busca en el correo no deseado.${tipo === 'crear' ? ' Solo te lo pido esta vez.' : ''}</p>
+  if (modo === 'codigo') return html`<section class="acceso"><h2>${tipo === 'olvido' ? 'Contraseña nueva' : 'Confirma tu correo'}</h2><p>${mandado ? html`He mandado un código a <b>${email.trim()}</b>. Si no lo ves, busca en el correo no deseado.` : html`Escribe el código que tienes para <b>${email.trim()}</b>.`}${tipo === 'crear' ? ' Solo te lo pido esta vez.' : ''}</p>
     <form onSubmit=${envia} novalidate><${Campo} titulo="Código de 6 cifras"><input class="cifras" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value=${codigo} onInput=${(e) => setCodigo(e.target.value.replace(/\D/g, ''))}/><//>
       ${tipo === 'olvido' && html`<${Clave} titulo="Contraseña nueva" v=${clave} pon=${setClave} nueva avisa=${avisa}/>`}
-      <${Boton} clase="gordo" hacer=${hacer}>${tipo === 'olvido' ? 'Guardar y entrar' : 'Confirmar'}<//></form>
-    <div class="fila centrada"><${Boton} clase="texto" disabled=${falta > 0} hacer=${pide}>${falta > 0 ? `Mandarlo otra vez en ${falta} s` : 'Mandarlo otra vez'}<//><button class="boton texto" onClick=${() => cambia(tipo)}>Cambiar el correo</button></div></section>`;
+      <${Boton} type="submit" clase="gordo" hacer=${hacer}>${tipo === 'olvido' ? 'Guardar y entrar' : 'Confirmar'}<//></form>
+    <div class="fila centrada"><${Boton} clase="texto" disabled=${falta > 0} hacer=${pide}>${falta > 0 ? `Mandarlo otra vez en ${falta} s` : mandado ? 'Mandarlo otra vez' : 'Mandarme uno al correo'}<//><button class="boton texto" onClick=${() => cambia(tipo)}>Cambiar el correo</button></div></section>`;
   return html`<section class="acceso">${titulo && html`<h2>${titulo}</h2>`}${nota && html`<p>${nota}</p>`}
     ${modo === 'olvido' ? html`<h2>¿Has olvidado la contraseña?</h2><p>Te mando un código al correo para poner una nueva.</p>`
       : html`<div class="pestanas" role="tablist">${[['crear', 'Crear cuenta'], ['entrar', 'Ya tengo cuenta']].map(([m, t]) => html`<button type="button" role="tab" aria-selected=${modo === m} class=${modo === m ? 'on' : ''} onClick=${() => { cambia(m); if (m === 'crear') setTipo('crear'); }}>${t}</button>`)}</div>
@@ -50,8 +50,9 @@ export function Acceso({ titulo, nota }) {
       ${modo === 'crear' && html`<${Campo} titulo="Tu nombre" nota="así te verán en la mesa"><input name="nombre" maxlength="30" autocomplete="given-name" value=${nombre} onInput=${(e) => setNombre(e.target.value)}/><//>`}
       ${elCorreo}
       ${modo !== 'olvido' && html`<${Clave} titulo="Contraseña" v=${clave} pon=${setClave} nueva=${modo === 'crear'} avisa=${avisa}/>`}
-      <${Boton} clase="gordo" hacer=${hacer}>${{ crear: 'Crear mi cuenta', entrar: 'Entrar', olvido: 'Mandarme el código' }[modo]}<//></form>
+      <${Boton} type="submit" clase="gordo" hacer=${hacer}>${{ crear: 'Crear mi cuenta', entrar: 'Entrar', olvido: 'Mandarme el código' }[modo]}<//></form>
     ${modo === 'entrar' && html`<button class="boton texto" onClick=${() => { setTipo('olvido'); cambia('olvido'); }}>He olvidado la contraseña</button>`}
+    ${modo === 'olvido' && html`<${Boton} clase="texto" hacer=${async () => { correoBien(); setClave(''); setCodigo(''); setMandado(false); cambia('codigo'); }}>Ya tengo un código<//>`}
     ${modo === 'olvido' && html`<button class="boton texto" onClick=${() => { setTipo('crear'); cambia('entrar'); }}>Volver</button>`}
     ${modo === 'crear' && html`<p class="flojo">Es gratis y sirve para montar tus propias jornadas.</p><p class="legal">Al crearla aceptas la <a href="#/privacidad">privacidad y las condiciones</a>.</p>`}</section>`;
 }

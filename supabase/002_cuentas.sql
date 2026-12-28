@@ -690,6 +690,18 @@ $$ select jornadas.moviles((jornadas.cuenta_de(sesion)).id) $$;
 create function public.jg_srv_baja(endpoints text[]) returns void language sql security definer set search_path = '' as
 $$ delete from jornadas.suscripcion s where s.endpoint = any(endpoints) $$;
 
+-- Código para poner la contraseña de la administración sin pasar por el correo.
+-- Solo se puede pedir desde el editor SQL: select jornadas.codigo_admin(); Vale 30 minutos y una sola vez.
+create function jornadas.codigo_admin() returns text language plpgsql set search_path = '' as $$
+declare correo text := (select a.valor from jornadas.ajuste a where a.clave = 'admin'); k text;
+begin
+  insert into jornadas.cuenta (email, nombre, admin) values (correo, 'Administración', true) on conflict (email) do update set admin = true;
+  k := lpad((('x' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 8))::bit(32)::bigint % 1000000)::text, 6, '0');
+  update jornadas.codigo x set usado = true, clave = null where x.email = correo;
+  insert into jornadas.codigo (email, hash, tipo) values (correo, jornadas.hash(correo || ':' || k), 'clave');
+  return k;
+end $$;
+
 -- ───────────── permisos ─────────────
 revoke all on all tables in schema jornadas from public, anon, authenticated;
 revoke all on all functions in schema jornadas from public, anon, authenticated;
@@ -706,6 +718,8 @@ grant execute on function public.jg_srv_codigo(text,text,text,text,text), public
 
 -- ───────────── puesta en marcha ─────────────
 insert into jornadas.ajuste values ('admin', 'CORREO_ADMIN'), ('cron', jornadas.nuevo_token());
+-- la cuenta de administración nace aquí, sin contraseña: nadie más puede registrarse con ese correo
+insert into jornadas.cuenta (email, nombre, admin) select valor, 'Administración', true from jornadas.ajuste where clave = 'admin';
 -- cada 15 minutos se miran los recordatorios (pg_cron y pg_net)
 select cron.schedule('mochuelin-recordatorios', '*/15 * * * *', $cron$
   select jornadas.llama('recordatorios')

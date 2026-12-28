@@ -54,6 +54,7 @@ const otra = await f('jg_entrar', { codigo: j1.c, nombre: 'Leo dos', sesion: inv
 const yo = await f('jg_yo', { sesion: inv1.token }); assert.deepEqual([yo.jornadas[0].nombre, yo.jornadas[0].anfitrion, yo.admin], ['Una', false, false]); ok('mis jornadas');
 await no(f('jg_admin', { sesion: inv1.token, accion: 'usuarios' }), /administración/); ok('un usuario normal no administra');
 
+assert.equal((await srv('jg_srv_codigo', { correo: 'jefa@prueba.es', ip: '9', tipo: 'alta', clave: 'x', nombre: 'Intrusa' })).error, 'existe'); await no(f('codigo_admin', {}), /^/); ok('nadie puede quedarse con la cuenta de administración');
 const jefa = (await srv('jg_srv_google', { correo: 'jefa@prueba.es', nombre: 'Jefa' })).sesion; const ad = (accion, datos = {}) => f('jg_admin', { sesion: jefa, accion, datos });
 assert.ok((await ad('panel')).cuentas > 3); const us = await ad('usuarios', { q: yo.email.toUpperCase() }); assert.equal(us.total, 1); assert.equal(us.lista[0].invitado, 1); assert.ok(!JSON.stringify(us).includes('hash'));
 await no(ad('bloquear', { id: (await ad('usuarios', { q: 'jefa@' })).lista[0].id }), /no se puede tocar/);
