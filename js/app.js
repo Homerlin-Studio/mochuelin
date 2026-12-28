@@ -274,8 +274,12 @@ function Musica({ j }) {
 }
 
 // ══════════ FASES ══════════
-function Preparando({ j, yo, accion }) {
-  const [tab, setTab] = useState('menu'); const [ed, setEd] = useState(null); const [inv, setInv] = useState(() => { const r = guarda.lee('recien') === j.codigo && !esDemo(j.codigo); if (r) guarda.pon('recien', null); return r; });
+function Preparando({ j, yo, accion, seccion }) {
+  const [tab, setTab] = useState(SECCIONES.includes(seccion) ? seccion : 'menu');
+  // Un aviso puede pedir una sección. Se quita luego de la dirección para que el siguiente aviso vuelva a funcionar.
+  // Las ventanas donde se está escribiendo no se cierran, para no perder el plato a medias
+  useEffect(() => { if (!SECCIONES.includes(seccion)) return; document.querySelectorAll('dialog[open]:not(:has(input, textarea)) .cerrar').forEach((b) => b.click()); setTab(seccion); scrollTo(0, 0); history.replaceState(null, '', '#/j/' + j.codigo); dispatchEvent(new HashChangeEvent('hashchange', { oldURL: location.href, newURL: location.href })); }, [seccion]);
+  const [ed, setEd] = useState(null); const [inv, setInv] = useState(() => { const r = guarda.lee('recien') === j.codigo && !esDemo(j.codigo); if (r) guarda.pon('recien', null); return r; });
   const mios = j.platos.filter((p) => p.mio); const cerrada = j.estado === 'cerrada'; const han = j.comensales.filter((c) => c.platos).length; const faltan = j.comensales.filter((c) => !c.platos);
   const pend = yo.anfitrion ? j.platos.filter((p) => p.peticion_estado === 'pendiente').length : 0;
   const mover = (i, s) => { const o = j.platos.map((p) => p.id); [o[i], o[i + s]] = [o[i + s], o[i]]; intenta(() => accion('ordenar', { orden: o })); };
@@ -393,7 +397,8 @@ function Final({ j, yo, accion, recuerdo }) {
 }
 
 // ══════════ JORNADA ══════════
-function Jornada({ codigo }) {
+const SECCIONES = ['menu', 'mesa', 'despensa'];
+function Jornada({ codigo, seccion }) {
   const [j, setJ] = useState(null); const [err, setErr] = useState(null); const [aj, setAj] = useState(false); const rev = useRef(null); const sinRed = useRef(0);
   // Una respuesta lenta nunca pisa a otra más nueva
   const pon = useCallback((d) => { if (d && !d.borrada && (d.invitacion || rev.current === null || d.rev >= rev.current)) { rev.current = d.invitacion ? null : d.rev; setJ(d); } }, []);
@@ -417,7 +422,7 @@ function Jornada({ codigo }) {
   const dias = j.fecha && Math.ceil((new Date(j.fecha).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
   return html`<header class="cabecera"><a href="#/" aria-label="Inicio">←</a><div><b>${j.nombre}</b>${j.estado !== 'directo' && html`<small>${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`, dias > 0 && j.estado !== 'terminada' && (dias === 1 ? '¡mañana!' : `faltan ${dias} días`), dias === 0 && j.fecha && '¡es hoy!'].filter(Boolean).join(' · ')}</small>`}</div>
     ${yo.anfitrion && html`<button aria-label="Ajustes" onClick=${() => setAj(true)}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>`}</header>${!esDemo(codigo) && html`<${Empujones} callado=${j.estado === 'directo'}/>`}
-    <${Fase} key=${j.estado === 'cerrada' ? 'abierta' : j.estado} j=${j} yo=${yo} accion=${accion} recuerdo=${recuerdo}/>${aj && html`<${Ajustes} j=${j} accion=${accion} cerrar=${() => setAj(false)}/>`}`;
+    <${Fase} key=${j.estado === 'cerrada' ? 'abierta' : j.estado} j=${j} yo=${yo} accion=${accion} recuerdo=${recuerdo} seccion=${seccion}/>${aj && html`<${Ajustes} j=${j} accion=${accion} cerrar=${() => setAj(false)}/>`}`;
 }
 
 // ══════════ RUTAS ══════════
@@ -431,7 +436,7 @@ function App() {
   const falta = hayServidor && !yo; const pideCuenta = html`<${Barra}/><main><${Mochuelin} animo="feliz" clase="guia"/><${Acceso}/></main>`;
   return html`${r === 'privacidad' ? html`<${Privacidad}/>`
     : r === 'condiciones' ? html`<${Condiciones}/>`
-    : r === 'j' && c ? html`<${Jornada} key=${c + (demo ? '' : yo?.email)} codigo=${c.toLowerCase()}/>`
+    : r === 'j' && c ? html`<${Jornada} key=${c + (demo ? '' : yo?.email)} codigo=${c.toLowerCase()} seccion=${l}/>`
     : r === 'ejemplo' ? html`<${Ejemplo}/>`
     : r === 'nueva' ? (falta ? pideCuenta : html`<${Crear}/>`)
     : r === 'cuenta' ? (falta ? pideCuenta : html`<${MiCuenta} yo=${yo}/>`)
