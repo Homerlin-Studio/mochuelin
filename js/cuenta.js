@@ -99,6 +99,8 @@ export async function instala() { const b = boton; if (!b) return false; boton =
 
 // ── notificaciones ──
 export const puedeAvisar = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+/** Ya se instaló desde este navegador, aunque ahora esté abierta en una pestaña. */
+export const puesta = () => guarda.lee('puesta', false);
 /** 'si' · 'no' (bloqueadas) · 'falta' (sin preguntar) · 'instalar' (iPhone sin instalar) · 'imposible' */
 export const estadoAvisos = () => (!puedeAvisar() ? (iOS && !instalada() ? 'instalar' : 'imposible') : { granted: 'si', denied: 'no' }[Notification.permission] || 'falta');
 const obrero = () => navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready);

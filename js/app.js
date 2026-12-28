@@ -62,12 +62,8 @@ const autorDe = (j, p) => (p.autor ? j.comensales.find((c) => c.id === p.autor) 
 
 // ══════════ PORTADA ══════════
 function Portada({ yo }) {
-  const mias = [...(yo?.jornadas || []), ...misJornadas().filter((m) => esDemo(m.codigo))]; const dentro = yo || !hayServidor; const [cod, setCod] = useState('');
+  const mias = [...(yo?.jornadas || []), ...(hayServidor ? [] : misJornadas())]; const dentro = yo || !hayServidor; const [cod, setCod] = useState('');
   const abrir = (e) => { e.preventDefault(); const c = (cod.match(/#\/j\/([a-z0-9]+)/i)?.[1] || cod).trim().toLowerCase(); if (/^[a-z0-9]{6,20}$/.test(c)) ir('j/' + c); else aviso('Ese enlace no parece de una jornada.', true); };
-  const prueba = async () => {
-    const r = await api('prueba').crear({ nombre: 'Cena de prueba', anfitrion: 'Tú', comensales: ['Marta', 'Íñigo', 'Begoña', 'Toni', 'Ana', 'Luis'], fecha: new Date(Date.now() + 864e5 * 6).toISOString(), lugar: '', mapa: 'Puerta del Sol, Madrid', autoria: 'final', votaciones: true, votos_anonimos: false, un_plato: false, orden_modo: 'sistema' });
-    recordar(r.codigo, r.token, r.jornada); ir('j/' + r.codigo);
-  };
   return html`<main class="portada">
     ${yo && html`<a class="mi-cuenta" href="#/cuenta" aria-label="Tu cuenta">${yo.nombre}</a>`}
     <div class="escena"><${Mochuelin} animo="feliz" clase="grande" alt="Mochuelín, un mochuelo con gorro de cocinero"/>
@@ -76,7 +72,6 @@ function Portada({ yo }) {
     <p class="lema">Cada amigo trae un plato. Cada plato trae su canción.</p>
     ${dentro ? html`<button class="boton gordo" onClick=${() => ir('nueva')}>Montar una jornada</button>` : html`<${Acceso}/>`}
     ${yo && html`<form class="codigo" onSubmit=${abrir}><input aria-label="Enlace o código de invitación" placeholder="Pega tu invitación" value=${cod} onInput=${(e) => setCod(e.target.value)}/><button class="boton claro">Entrar</button></form>`}
-    <${Boton} clase="texto" hacer=${prueba}>Probar con amigos de mentira<//>
     ${!hayServidor && html`<p class="flojo">Versión de prueba: tus invitados son de mentira y todo se queda en este móvil.</p>`}
     ${mias.length > 0 && html`<section class="mias"><h2>Tus jornadas</h2>${mias.map((m) => html`<a class="mia" href=${'#/j/' + m.codigo}>
       <${Mochuelin} color=${m.anfitrion ? 0 : 1}/><span><b>${m.nombre}</b><small>${[m.fecha && fechaLarga(m.fecha), m.anfitrion ? 'eres anfitrión' : 'invitado', m.codigo.startsWith('prueba') && 'de prueba'].filter(Boolean).join(' · ')}</small></span></a>`)}</section>`}

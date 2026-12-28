@@ -62,7 +62,7 @@ function Instalar({ cerrar }) {
   const [, pinta] = useState(0); useEffect(() => cuenta.alBoton(() => pinta((x) => x + 1)), []);
   const [hecho, setHecho] = useState(false);
   const copiar = async () => { await navigator.clipboard.writeText(location.href); aviso('Enlace copiado'); };
-  const porque = html`<p>Así la abres con un toque y te aviso antes de cada jornada${cuenta.iOS ? '. En el iPhone, sin instalarla no hay avisos' : ''}.</p>`;
+  const porque = html`<p><b>${cuenta.iOS ? 'Sin instalarla no puedo avisarte' : 'Instálala para no perderte los avisos'}</b> cuando un comensal te pida algo, cuando te respondan a ti o cuando se acerque la jornada.</p>`;
   const pasos = cuenta.dentroDeOtra ? html`<ol class="pasos"><li><span>Estás dentro de otra app. Copia este enlace.</span><${Boton} clase="chico claro" hacer=${copiar}>Copiar<//></li><li><span>Ábrelo en <b>${cuenta.iOS ? 'Safari' : 'Chrome'}</b> y sigue desde ahí.</span></li></ol>`
     : cuenta.iOS ? html`<ol class="pasos">
       <li><span>Toca <b>Compartir</b>${cuenta.otroNavegador ? ', junto a la dirección.' : '. Si no lo ves, toca antes los tres puntos junto a la dirección.'}</span><i>${ICONO_COMPARTIR}</i></li>
@@ -71,9 +71,9 @@ function Instalar({ cerrar }) {
       <li><span>Abre <b>Mochuelín</b> desde tu pantalla de inicio.</span><i><img src="icono-192.png" alt="" width="34" height="34"/></i></li></ol>`
       : cuenta.hayBoton() ? html`<${Boton} clase="gordo" hacer=${async () => { if (await cuenta.instala()) setHecho(true); }}>Instalar Mochuelín<//>`
         : html`<ol class="pasos"><li><span>Abre el menú del navegador, arriba a la derecha.</span><i class="palabra">⋮</i></li><li><span>Toca <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>.</span><i>${ICONO_MAS}</i></li></ol>`;
-  return html`<${Hoja} titulo="Pon Mochuelín en tu móvil" cerrar=${cerrar}><div class="centro"><${Mochuelin} animo="feliz" clase="guia"/></div>
+  return html`<${Hoja} titulo="Instala Mochuelín" cerrar=${cerrar}><div class="centro"><${Mochuelin} animo="feliz" clase="guia"/></div>
     ${hecho ? html`<p class="centro"><b>¡Hecho!</b> Búscala en tu pantalla de inicio y ábrela desde ahí.</p>` : html`${porque}${pasos}`}
-    <button class="boton texto" onClick=${cerrar}>${hecho ? 'Cerrar' : 'Ahora no'}</button><//>`;
+    <button class="boton texto" onClick=${cerrar}>${hecho ? 'Cerrar' : 'Seguir sin avisos'}</button><//>`;
 }
 
 // ══════════ NOTIFICACIONES ══════════
@@ -85,15 +85,24 @@ function PedirAvisos({ cerrar }) {
     <${Boton} clase="gordo" hacer=${async () => { await encender(); cerrar(); }}>Activar avisos<//><button class="boton texto" onClick=${cerrar}>Ahora no</button><//>`;
 }
 
-/** Insiste, sin tapar la cena: una hoja por visita y una tira fija mientras falte algo. */
+/** Insiste mucho, pero nunca durante la cena ni mientras se escribe: la hoja sale al entrar, al cambiar de pantalla,
+ *  al volver a la app y cada dos minutos. La tira de arriba se queda fija mientras falte algo. */
+const ultima = { app: 0, avisos: 0 };
 export function Empujones({ callado }) {
   const [hoja, setHoja] = useState(null); const [, pinta] = useState(0); const yo = cuenta.miCuenta();
   useEffect(() => cuenta.alBoton(() => pinta((x) => x + 1)), []);
   const faltaApp = !cuenta.instalada() && (cuenta.movil || cuenta.hayBoton()); const avisos = cuenta.estadoAvisos(); const faltaAviso = avisos === 'falta';
-  const vista = (k) => { try { return sessionStorage.getItem('moch:' + k); } catch { return true; } };
-  const toca = !yo || callado ? null : faltaAviso && !vista('avisos') ? 'avisos' : faltaApp && cuenta.movil && !vista('app') ? 'app' : null;
-  useEffect(() => { if (!toca || hoja) return; const t = setInterval(() => { if (document.querySelector('dialog[open]')) return; clearInterval(t); try { sessionStorage.setItem('moch:' + toca, 1); } catch { /* da igual */ } setHoja(toca); }, 1200); return () => clearInterval(t); }, [toca, hoja]);
-  const cerrar = () => { setHoja(null); pinta((x) => x + 1); };
+  const toca = !yo || callado ? null : faltaApp && cuenta.movil && !cuenta.puesta() ? 'app' : faltaAviso ? 'avisos' : null;
+  useEffect(() => {
+    if (!toca || hoja) return;
+    let llega = true; const vuelve = () => { if (!document.hidden) llega = true; }; document.addEventListener('visibilitychange', vuelve);
+    const t = setInterval(() => {
+      if (document.hidden || document.querySelector('dialog[open]') || document.activeElement?.matches('input, textarea, select')) return;
+      if (Date.now() - ultima[toca] > (llega ? 20e3 : 120e3)) setHoja(toca); else llega = false;
+    }, 900);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vuelve); };
+  }, [toca, hoja]);
+  const cerrar = () => { ultima[hoja] = Date.now(); setHoja(null); pinta((x) => x + 1); };
   const tira = callado ? null : yo && faltaAviso ? ['avisos', 'Activa los avisos para no perderte nada', 'Activar'] : faltaApp ? ['app', cuenta.iOS ? 'Instala Mochuelín para recibir avisos' : 'Instala Mochuelín en tu móvil', 'Instalar'] : null;
   return html`${tira && html`<button class="tira" onClick=${() => setHoja(tira[0])}><span>${tira[1]}</span><b>${tira[2]}</b></button>`}
     ${yo && avisos === 'no' && !callado && html`<p class="tira"><span>Tienes los avisos bloqueados. Enciéndelos en los ajustes del móvil, en Mochuelín.</span></p>`}
