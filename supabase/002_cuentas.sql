@@ -659,7 +659,7 @@ end $$;
 create trigger al_pedir after insert or update of peticion, peticion_estado, peticion_respuesta on jornadas.plato for each row execute function jornadas.al_pedir();
 
 create function public.jg_srv_cola() returns jsonb language sql security definer set search_path = '' as $$
-  with q as (delete from jornadas.cola returning *)
+  with q as (delete from jornadas.cola x where x.id is not null returning *) -- la API exige siempre un WHERE
   select coalesce(jsonb_agg(jsonb_build_object('titulo', q.titulo, 'texto', q.texto, 'ruta', q.ruta, 'moviles', jornadas.moviles(q.cuenta_id)) order by q.id), '[]')
     from q where q.creado > now() - interval '1 day'
 $$;
