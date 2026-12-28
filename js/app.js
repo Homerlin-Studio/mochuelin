@@ -1,4 +1,4 @@
-import { html, render, useState, useEffect, useRef, useMemo, useCallback } from '../vendor/preact-htm.js';
+import { html, render, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from '../vendor/preact-htm.js';
 import qrcode from '../vendor/qrcode.js';
 import { api, hayServidor, esDemo, guarda, misJornadas, recordar, olvidar, llave, sesion, verFoto, encoger } from './api.js';
 import { ir, cx, fechaLarga, hora, y, plural, aviso, Avisos, intenta, pregunta, Preguntas, Boton, Hoja, Interruptor, Opciones, Campo } from './piezas.js';
@@ -80,7 +80,7 @@ function Portada({ yo }) {
     ${!hayServidor && html`<p class="flojo">Versión de prueba: tus invitados son de mentira y todo se queda en este móvil.</p>`}
     ${mias.length > 0 && html`<section class="mias"><h2>Tus jornadas</h2>${mias.map((m) => html`<a class="mia" href=${'#/j/' + m.codigo}>
       <${Mochuelin} color=${m.anfitrion ? 0 : 1}/><span><b>${m.nombre}</b><small>${[m.fecha && fechaLarga(m.fecha), m.anfitrion ? 'eres anfitrión' : 'invitado', m.codigo.startsWith('prueba') && 'de prueba'].filter(Boolean).join(' · ')}</small></span></a>`)}</section>`}
-    <p class="legal"><a href="#/privacidad">Privacidad y condiciones</a></p>
+    <p class="legal"><a href="#/privacidad">Privacidad</a> · <a href="#/condiciones">Condiciones</a></p>
   </main>`;
 }
 
@@ -378,14 +378,19 @@ function App() {
   if (r === 'j' && l === 'llave' && tok) return html`<${Llave} codigo=${c} token=${tok}/>`;
   const falta = hayServidor && !yo; const pideCuenta = html`<main><button class="atras" onClick=${() => ir('')}>← Inicio</button><${Mochuelin} animo="feliz" clase="guia"/><${Acceso}/></main>`;
   return html`${r === 'privacidad' ? html`<${Privacidad}/>`
+    : r === 'condiciones' ? html`<${Condiciones}/>`
     : r === 'j' && c ? html`<${Jornada} key=${c + (demo ? '' : yo?.email)} codigo=${c.toLowerCase()}/>`
     : r === 'nueva' ? (falta ? pideCuenta : html`<${Crear}/>`)
     : r === 'cuenta' ? (falta ? pideCuenta : html`<${MiCuenta} yo=${yo}/>`)
     : r === 'admin' && yo?.admin ? html`<${Admin}/>`
     : html`${hayServidor && html`<${Empujones}/>`}<${Portada} yo=${yo}/>`}<${Preguntas}/><${Avisos}/>`;
 }
+function Vuelve() {
+  useLayoutEffect(() => { scrollTo({ top: 0, behavior: 'instant' }); }, []);
+  return html`<button class="atras" onClick=${() => (history.length > 1 ? history.back() : ir(''))}>← Volver</button>`;
+}
 function Privacidad() {
-  return html`<main class="privacidad"><button class="atras" onClick=${() => (history.length > 1 ? history.back() : ir(''))}>← Volver</button><h1>Privacidad y condiciones</h1>
+  return html`<main class="privacidad"><${Vuelve}/><h1>Privacidad</h1>
     <p>Mochuelín es una aplicación gratuita y sin anuncios propios de Homerlin SL. Para cualquier duda, escribe a través de <a href="https://homerlin.com">homerlin.com</a>.</p>
     <h2>Qué guardamos</h2><p><b>De tu cuenta:</b> tu correo, tu nombre y cuándo entraste por última vez. Si entras con Google, solo recibimos de Google tu correo y tu nombre. La contraseña se guarda cifrada y nadie puede leerla. El correo de confirmación se envía con Resend.</p>
     <p><b>De cada jornada:</b> nombres, platos, fotos, canciones, aportaciones, votos y la dirección, si el anfitrión la pone. Lo ven las personas de esa mesa. Quien tiene la invitación ve antes de entrar el título, la fecha y los nombres.</p>
@@ -394,7 +399,19 @@ function Privacidad() {
     <h2>Borrar tus datos</h2><p>En Tu cuenta puedes borrar la cuenta entera al momento, con las jornadas que has montado y tus platos y votos en las demás. El anfitrión puede borrar una jornada desde Ajustes.</p>
     <h2>Direcciones</h2><p>Cuando el anfitrión escribe la dirección, el texto se envía a CartoCiudad, del Instituto Geográfico Nacional, para sugerir calles. No usamos la ubicación de tu móvil.</p>
     <h2>YouTube</h2><p>Las canciones se buscan y suenan con los servicios de la API de YouTube. Al buscar, enviamos a YouTube solo el texto de la búsqueda. Al poner un vídeo, YouTube recibe datos de tu móvil, como la dirección IP, y puede guardar información en él. No accedemos a tu cuenta de YouTube.</p>
-    <p>Al usar Mochuelín aceptas las <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">condiciones de YouTube</a>. Consulta también la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">política de privacidad de Google</a>.</p></main>`;
+    <p>Consulta también la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">política de privacidad de Google</a> y nuestras <a href="#/condiciones">condiciones del servicio</a>.</p></main>`;
+}
+function Condiciones() {
+  return html`<main class="privacidad"><${Vuelve}/><h1>Condiciones del servicio</h1>
+    <p>Mochuelín es una aplicación gratuita de Homerlin SL para organizar cenas con platos y canciones entre amigos. Al crear una cuenta o usarla aceptas estas condiciones. Para cualquier duda, escribe a través de <a href="https://homerlin.com">homerlin.com</a>.</p>
+    <h2>Tu cuenta</h2><p>Necesitas una cuenta para montar una jornada o unirte a ella. Usa un correo tuyo y guarda bien la contraseña. Debes tener al menos 14 años, o el permiso de tu madre, padre o tutor. Puedes borrar la cuenta cuando quieras en Tu cuenta.</p>
+    <h2>Lo que publicas</h2><p>Los platos, fotos y textos que añades siguen siendo tuyos. Nos das permiso para guardarlos y enseñarlos a las personas de tu jornada, solo para que la aplicación funcione. Sube únicamente fotos y textos que puedas compartir.</p>
+    <h2>Buen uso</h2><p>No uses Mochuelín para molestar a nadie, hacerte pasar por otra persona, publicar contenido ilegal, mandar publicidad ni intentar dañar el servicio. Podemos bloquear o borrar las cuentas que lo hagan.</p>
+    <h2>La cena es cosa vuestra</h2><p>El anfitrión y los comensales organizan la jornada y responden de lo que cocinan y sirven. Mochuelín no comprueba ingredientes ni alergias: pregunta siempre antes de comer.</p>
+    <h2>Música</h2><p>Las canciones suenan con YouTube. Al usarlas aceptas las <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">condiciones de YouTube</a>. Un vídeo puede llevar anuncios o dejar de estar disponible.</p>
+    <h2>El servicio</h2><p>Mochuelín es gratis y se ofrece tal como está. Hacemos lo posible para que funcione, pero puede fallar, cambiar o cerrarse. Nada de esto limita los derechos que la ley te da como consumidor.</p>
+    <h2>Cambios y ley aplicable</h2><p>Si cambiamos algo importante de estas condiciones, lo avisaremos en la aplicación. Se aplica la ley española.</p>
+    <p>Lee también cómo tratamos tus datos en <a href="#/privacidad">Privacidad</a>.</p><p class="flojo">Última actualización: 28 de diciembre de 2026.</p></main>`;
 }
 // Enlaces personales de antes de las cuentas: el sitio pasa a la cuenta de quien lo abre.
 function Llave({ codigo, token }) {

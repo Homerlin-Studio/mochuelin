@@ -54,7 +54,7 @@ export function Acceso({ titulo, nota }) {
     ${modo === 'entrar' && html`<button class="boton texto" onClick=${() => { setTipo('olvido'); cambia('olvido'); }}>He olvidado la contraseña</button>`}
     ${modo === 'olvido' && html`<${Boton} clase="texto" hacer=${async () => { correoBien(); setClave(''); setCodigo(''); setMandado(false); cambia('codigo'); }}>Ya tengo un código<//>`}
     ${modo === 'olvido' && html`<button class="boton texto" onClick=${() => { setTipo('crear'); cambia('entrar'); }}>Volver</button>`}
-    ${modo === 'crear' && html`<p class="flojo">Es gratis y sirve para montar tus propias jornadas.</p><p class="legal">Al crearla aceptas la <a href="#/privacidad">privacidad y las condiciones</a>.</p>`}</section>`;
+    ${modo === 'crear' && html`<p class="flojo">Es gratis y sirve para montar tus propias jornadas.</p><p class="legal">Al crearla aceptas las <a href="#/condiciones">condiciones</a> y la <a href="#/privacidad">privacidad</a>.</p>`}</section>`;
 }
 
 // ══════════ INSTALAR ══════════
