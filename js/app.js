@@ -85,7 +85,7 @@ function Portada({ yo }) {
 // ══════════ CREAR ══════════
 function Reglas({ d, set }) {
   return html`<${Opciones} titulo="¿Se sabe de quién es cada plato?" valor=${d.autoria} cambia=${(v) => set({ autoria: v })} lista=${[
-      ['nombre', 'Sí, con su nombre'], ['final', 'Sorpresa', 'Los autores se descubren al terminar'], ['secreto', 'Nunca', 'Platos anónimos para siempre']]}/>
+      ['nombre', 'Sí, desde el principio'], ['final', 'Sorpresa al final', 'Anónimos durante la cena. Los nombres salen en el podio, para todos']]}/>
     <${Interruptor} si=${d.votaciones} cambia=${(v) => set({ votaciones: v })} titulo="Concurso con votaciones" nota="Cada plato recibe de 1 a 5 estrellas Mochuelín"/>
     ${d.votaciones && html`<${Interruptor} si=${d.votos_anonimos} cambia=${(v) => set({ votos_anonimos: v })} titulo="Votos secretos" nota=${d.votos_anonimos ? 'Nadie sabrá quién votó qué' : 'Al final se ve quién votó qué'}/>`}
     <${Interruptor} si=${d.un_plato} cambia=${(v) => set({ un_plato: v })} titulo="Un solo plato por persona" nota=${d.un_plato ? null : 'Ahora cada uno trae los que quiera'}/>
@@ -231,7 +231,7 @@ function Despensa({ j, yo, accion }) {
 }
 function Ajustes({ j, accion, cerrar }) {
   const local = (f) => { if (!f) return ''; const d = new Date(f); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
-  const [d, setD] = useState({ nombre: j.nombre, fecha: local(j.fecha), mapa: j.mapa || j.lugar || '', lugar: j.mapa ? j.lugar || '' : '', autoria: j.autoria, votaciones: j.votaciones, votos_anonimos: j.votos_anonimos, un_plato: j.un_plato, orden_modo: j.orden_modo });
+  const [d, setD] = useState({ nombre: j.nombre, fecha: local(j.fecha), mapa: j.mapa || j.lugar || '', lugar: j.mapa ? j.lugar || '' : '', autoria: j.autoria === 'nombre' ? 'nombre' : 'final', votaciones: j.votaciones, votos_anonimos: j.votos_anonimos, un_plato: j.un_plato, orden_modo: j.orden_modo });
   const set = (x) => setD((a) => ({ ...a, ...x })); const fijo = ['directo', 'terminada'].includes(j.estado);
   return html`<${Hoja} titulo="Ajustes" cerrar=${cerrar}>${!fijo && html`<${Campo} titulo="Nombre"><input maxlength="60" value=${d.nombre} onInput=${(e) => set({ nombre: e.target.value })}/><//>
     <${Campo} titulo="Día y hora"><input type="datetime-local" value=${d.fecha} onInput=${(e) => set({ fecha: e.target.value })}/><//>
@@ -331,8 +331,8 @@ function Final({ j, yo, accion }) {
   const gana = cl.filter((p) => p.puesto === 1);
   if (!j.votaciones || !cl.length) return html`<main class="final"><${Mochuelin} animo="feliz" clase="grande"/><h1>¡Qué noche!</h1><p>${plural(j.platos.length, 'plato', 'platos')} y ninguna sobra. Gracias por venir.</p><${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j}/></main>`;
   return html`<main class="final"><${Confeti}/><h1>Las estrellas Mochuelín</h1>
-    <div class="podio">${orden.map((p, k) => p ? html`<div key=${p.id} class=${`cajon c${[2, 1, 3][k]}`}><div class="sube"><div class="gana">${p.autor ? html`<${Mochuelin} de=${cara(autorDe(j, p))} animo="feliz"/>` : html`<${Disco} p=${{ ...p, cancion: null }} codigo=${j.codigo}/>`}</div><b>${nom(p)}</b><small>${p.titulo}</small></div><div class="bloque"><strong>${p.puesto}º</strong></div></div>` : html`<div class="cajon"></div>`)}</div>
-    <p class="veredicto">${gana.length > 1 ? html`Empate en lo más alto: <b>${y(gana.map((p) => p.titulo))}</b>` : html`Gana <b>${gana[0].titulo}</b>, de ${nom(gana[0])}`}</p>
+    <div class="podio">${orden.map((p) => p ? html`<div key=${p.id} class=${`cajon c${p.puesto}`}><div class="sube"><div class="gana">${p.autor ? html`<${Mochuelin} de=${cara(autorDe(j, p))} animo="feliz"/>` : html`<${Disco} p=${{ ...p, cancion: null }} codigo=${j.codigo}/>`}</div><b>${nom(p)}</b><small>${p.titulo}</small></div><div class="bloque"><strong>${p.puesto}º</strong></div></div>` : html`<div class="cajon"></div>`)}</div>
+    <p class="veredicto">${gana.length > 1 ? html`Empate en lo más alto: <b>${y(gana.map((p) => `${p.titulo} (${nom(p)})`))}</b>` : html`Gana <b>${gana[0].titulo}</b>, de ${nom(gana[0])}`}</p>
     <section class="tabla"><h2>Todos los platos</h2><ol>${cl.map((p) => html`<li><span class="puesto">${p.puesto}</span><div><b>${p.titulo}</b><small>${nom(p)}</small><${Estrellas} n=${p.media}/> <em>${String(p.media).replace('.', ',')}</em>
       ${p.votos && html`<p class="votos">${p.votos.map((v) => `${j.comensales.find((c) => c.id === v.c)?.nombre} ${v.e}`).join(' · ')}</p>`}</div></li>`)}</ol></section>
     <${Boton} clase="gordo" hacer=${() => compartir(`«${j.nombre}» ya tiene podio:\n${podio.map((p) => `${['🥇', '🥈', '🥉'][p.puesto - 1]} ${p.titulo}, de ${nom(p)} (${String(p.media).replace('.', ',')})`).join('\n')}`)}>Presumir del podio<//>

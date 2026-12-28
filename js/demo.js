@@ -27,7 +27,7 @@ function vista(j) {
     platos: [...j.platos].sort((a, b) => (a.orden ?? 99) - (b.orden ?? 99) || (a.id < b.id ? -1 : 1)).map((p) => {
       const v = Object.entries(j.votos[p.id] || {}); const mio = p.comensal === j.yo;
       return { ...p, comensal: undefined, mio,
-        autor: mio || j.autoria === 'nombre' || (j.autoria === 'final' && fin) ? p.comensal : null,
+        autor: mio || j.autoria === 'nombre' || fin ? p.comensal : null,
         peticion: yo.anfitrion || mio ? p.peticion : null,
         mi_voto: j.votos[p.id]?.[j.yo] ?? null, n_votos: v.length,
         media: fin && v.length ? Math.round(v.reduce((s, x) => s + x[1], 0) / v.length * 100) / 100 : null,
