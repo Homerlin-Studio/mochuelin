@@ -59,6 +59,14 @@ const Cancion = ({ c }) => c && html`<p class="cancion"><span aria-hidden="true"
 const cara = (c) => c.avatar || '~' + c.id;
 const autorDe = (j, p) => (p.autor ? j.comensales.find((c) => c.id === p.autor) : null);
 
+// Una jornada empezada se quita solo de la lista propia. Sin 007 en la base (yo.conserva) se borraría para todos
+const conserva = () => !!cuenta.miCuenta()?.conserva;
+const QUITAR = (casa, estado) => `¿Quitar la jornada de tu lista? ${casa && estado === 'directo' ? 'Se dará por terminada. ' : ''}Los demás la conservan, pero tú perderás el recuerdo.`;
+function Quitar({ j, accion, casa }) {
+  const solo = conserva() && !esDemo(j.codigo) && ['directo', 'terminada'].includes(j.estado); if (!solo && !casa) return null;
+  return html`<${Boton} clase="texto" hacer=${async () => { if (await pregunta(solo ? QUITAR(casa, j.estado) : '¿Borrar la jornada para todos? No se puede recuperar.', solo ? 'Quitarla' : undefined)) { await accion('borrar'); olvidar(j.codigo); cuenta.refresca().catch(() => {}); ir(''); } }}>${solo ? 'Quitar de mis jornadas' : 'Borrar la jornada'}<//>`;
+}
+
 // ══════════ PORTADA ══════════
 function Portada({ yo }) {
   const mias = [...(yo?.jornadas || []), ...(hayServidor ? [] : misJornadas())]; const dentro = yo || !hayServidor; const [cod, setCod] = useState('');
@@ -72,8 +80,8 @@ function Portada({ yo }) {
     ${dentro ? html`<button class="boton gordo" onClick=${() => ir('nueva')}>Montar una jornada</button>` : html`<${Acceso}/>`}
     ${yo && html`<form class="codigo" onSubmit=${abrir}><input aria-label="Enlace o código de invitación" placeholder="Pega tu invitación" value=${cod} onInput=${(e) => setCod(e.target.value)}/><button class="boton claro">Entrar</button></form>`}
     ${!hayServidor && html`<p class="flojo">Versión de prueba: tus invitados son de mentira y todo se queda en este móvil.</p>`}
-    ${mias.length > 0 && html`<section class="mias"><h2>Tus jornadas</h2>${mias.map((m) => html`<a class="mia" href=${'#/j/' + m.codigo}>
-      <${Mochuelin} de=${m.anfitrion ? 'chef' : 'camarero'}/><span><b>${m.nombre}</b><small>${[m.fecha && fechaLarga(m.fecha), m.anfitrion ? 'eres anfitrión' : 'invitado', m.codigo.startsWith('prueba') && 'de prueba'].filter(Boolean).join(' · ')}</small></span></a>`)}</section>`}
+    ${mias.length > 0 && html`<section class="mias"><h2>Tus jornadas</h2>${mias.map((m) => html`<div class="mia-fila" key=${m.codigo}><a class="mia" href=${'#/j/' + m.codigo}>
+      <${Mochuelin} de=${m.anfitrion ? 'chef' : 'camarero'}/><span><b>${m.nombre}</b><small>${[m.fecha && fechaLarga(m.fecha), m.anfitrion ? 'eres anfitrión' : 'invitado', m.codigo.startsWith('prueba') && 'de prueba'].filter(Boolean).join(' · ')}</small></span></a>${yo?.conserva && (m.estado === 'terminada' || (m.estado === 'directo' && m.anfitrion)) && html`<button class="quitar" aria-label=${`Quitar ${m.nombre} de mis jornadas`} onClick=${() => intenta(async () => { if (!await pregunta(QUITAR(m.anfitrion, m.estado), 'Quitarla')) return; await api(m.codigo).accion(m.codigo, llave(m.codigo), 'borrar'); olvidar(m.codigo); await cuenta.refresca(); })}>✕</button>`}</div>`)}</section>`}
     <p class="legal"><a href="#/privacidad">Privacidad</a> · <a href="#/condiciones">Condiciones</a></p>
   </main>`;
 }
@@ -242,7 +250,7 @@ function Ajustes({ j, accion, cerrar }) {
   return html`<${Hoja} titulo="Ajustes" cerrar=${cerrar}>${!fijo && html`<${Campo} titulo="Nombre"><input maxlength="60" value=${d.nombre} onInput=${(e) => set({ nombre: e.target.value })}/><//>
     <${Campo} titulo="Día y hora"><input type="datetime-local" value=${d.fecha} onInput=${(e) => set({ fecha: e.target.value })}/><//>
     <${Ubicacion} v=${d.mapa} pon=${(v) => set({ mapa: v })} extra=${d.lugar} ponExtra=${(v) => set({ lugar: v })}/><${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${async () => { if (!d.fecha) return aviso('Pon el día y la hora.', true); if (!d.mapa.trim()) return aviso('Escribe la dirección.', true); if (await accion('ajustes', { ...d, fecha: new Date(d.fecha).toISOString() })) { aviso('Guardado'); cerrar(); } }}>Guardar<//>`}
-    <${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Borrar la jornada para todos? No se puede recuperar.')) { await accion('borrar'); olvidar(j.codigo); cuenta.refresca().catch(() => {}); ir(''); } }}>Borrar la jornada<//><//>`;
+    <${Quitar} j=${j} accion=${accion} casa/><//>`;
 }
 
 // ══════════ CARTA ══════════
@@ -400,7 +408,7 @@ function Final({ j, yo, accion, recuerdo }) {
       : html`<p>No te vayas: ${casa.nombre} las abre enseguida.</p>`}</main>`;
   const sigue = j.fin === 'podio' && (yo.anfitrion ? html`<div class="cierre veredicto"><p>Queda la foto recuerdo, para que todos se lleven un buen recuerdo.</p><${Boton} clase="gordo noche" hacer=${() => recuerdo('paso', { a: 'foto' })}>Hacer la foto recuerdo<//></div>`
     : html`<p class="flojo veredicto">No te vayas: ${casa.nombre} va a abrir la foto recuerdo.</p>`);
-  const pie = html`<${Carta} j=${j} yo=${yo} accion=${accion}/>${j.fin !== 'recuerdo' && html`<${Musica} j=${j}/>`}<button class="boton texto" onClick=${() => ir('nueva')}>Montar otra jornada</button>`;
+  const pie = html`<${Carta} j=${j} yo=${yo} accion=${accion}/>${j.fin !== 'recuerdo' && html`<${Musica} j=${j}/>`}<button class="boton texto" onClick=${() => ir('nueva')}>Montar otra jornada</button>${j.fin === 'recuerdo' && html`<${Quitar} j=${j} accion=${accion} casa=${yo.anfitrion}/>`}`;
   if (!hayPodio) return html`<main class="final"><${Mochuelin} animo="feliz" clase="grande"/><h1>¡Qué noche!</h1><p>${plural(j.platos.length, 'plato', 'platos')} y ninguna sobra. Gracias por venir.</p>${sigue}${rec}${pie}</main>`;
   return html`<main class=${cx('final', j.fin === 'recuerdo' && 'quieto')}>${j.fin === 'recuerdo' ? rec : html`<${Confeti}/>`}<h1>Las estrellas Mochuelín</h1>
     <${Podio} j=${j} cl=${cl}/>
@@ -472,7 +480,7 @@ function Privacidad() {
     <p><b>De cada jornada:</b> nombres, platos, fotos, la foto recuerdo, canciones, aportaciones, votos y la dirección, si el anfitrión la pone. Lo ven las personas de esa mesa. Quien tiene la invitación ve antes de entrar el título, la fecha y los nombres.</p>
     <p><b>De los avisos:</b> si los activas, el identificador que tu navegador crea para poder enviártelos. Son recordatorios de tus jornadas y, alguna vez, mensajes de Mochuelín. Los apagas cuando quieras en los ajustes del móvil.</p>
     <p>Todo está en Supabase, en la Unión Europea. En tu móvil se guarda tu sesión. No usamos cookies de publicidad ni de seguimiento, ni vendemos datos.</p>
-    <h2>Borrar tus datos</h2><p>En Tu cuenta puedes borrar la cuenta entera al momento, con las jornadas que has montado y tus platos y votos en las demás. El anfitrión puede borrar una jornada desde Ajustes.</p>
+    <h2>Borrar tus datos</h2><p>En Tu cuenta puedes borrar la cuenta entera al momento, con las jornadas que has montado y tus platos y votos en las demás. El anfitrión puede borrar una jornada desde Ajustes si aún no ha empezado. Las celebradas las quita cada uno de su lista, y se borran del todo cuando ya no las conserva nadie.</p>
     <h2>Direcciones</h2><p>Cuando el anfitrión escribe la dirección, el texto se envía a CartoCiudad, del Instituto Geográfico Nacional, para sugerir calles. No usamos la ubicación de tu móvil.</p>
     <h2>YouTube</h2><p>Las canciones se buscan y suenan con los servicios de la API de YouTube. Al buscar, enviamos a YouTube solo el texto de la búsqueda. Al poner un vídeo, YouTube recibe datos de tu móvil, como la dirección IP, y puede guardar información en él. No accedemos a tu cuenta de YouTube.</p>
     <p>Consulta también la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">política de privacidad de Google</a> y nuestras <a href="#/condiciones">condiciones del servicio</a>.</p></main>`;
