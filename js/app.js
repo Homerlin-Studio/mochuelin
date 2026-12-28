@@ -261,11 +261,16 @@ function Carta({ j, yo, accion }) {
     <div class="fila"><${Boton} hacer=${async () => entregar(await pdf(j, j.plantilla, j.formato), nombre + '.pdf')}>Descargar PDF<//><${Boton} clase="claro" hacer=${async () => entregar(await imagen(j, j.plantilla, j.formato), nombre + '.png')}>Como imagen<//></div>
     ${ver && html`<${Hoja} titulo=${j.nombre} clase="ancha" cerrar=${() => setVer(false)}><${Lienzo} j=${uno} id=${j.plantilla} formato=${j.formato} escala=${1}/><//>`}</section>`;
 }
+// Solo al terminar: antes y durante la cena las canciones son sorpresa y las pone el anfitrión con cada plato
 function Musica({ j }) {
-  const con = j.platos.filter((p) => p.cancion); const ids = con.map((p) => p.cancion.yt).filter(Boolean); const [oir, setOir] = useState(false);
-  if (!con.length) return null;
-  return html`<section class="musica"><h2>La banda sonora</h2><ol>${con.map((p) => html`<li key=${p.id}><div class="vinilo mini"><i style=${p.cancion.portada ? `background-image:url("${p.cancion.portada}")` : ''}></i></div><span><b>${p.cancion.titulo || 'Canción sin título'}</b><small>${[p.cancion.artista, 'con ' + p.titulo].filter(Boolean).join(' · ')}</small></span></li>`)}</ol>
-    ${ids.length > 0 && (oir ? html`<${Reproductor} ids=${ids}/>` : html`<button class="boton" onClick=${() => setOir(true)}>Escuchar todo seguido</button>`)}</section>`;
+  const con = j.platos.filter((p) => p.cancion); const suenan = con.filter((p) => p.cancion.yt); const [desde, setDesde] = useState(null); const [sola, setSola] = useState(false); const caja = useRef();
+  const pon = (p, una) => { setDesde(p.id); setSola(una); setTimeout(() => caja.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); };
+  if (!con.length) return null; const ids = desde && suenan.slice(suenan.findIndex((p) => p.id === desde)).map((p) => p.cancion.yt);
+  return html`<section class="musica"><h2>La banda sonora</h2><p class="flojo">Las canciones de la noche, en el orden del menú.${suenan.length ? ' Toca una para escucharla.' : ''}</p>
+    ${desde && html`<div ref=${caja}><${Reproductor} key=${desde + sola} ids=${sola ? ids.slice(0, 1) : ids}/></div>`}
+    ${suenan.length > 1 && html`<button class="boton" onClick=${() => pon(suenan[0], false)}>▶ Escuchar todo seguido</button>`}
+    <ol>${con.map((p) => { const dentro = html`<div class="vinilo mini"><i style=${p.cancion.portada ? `background-image:url("${p.cancion.portada}")` : ''}></i></div><span><b>${p.cancion.titulo || 'Canción sin título'}</b><small>${[p.cancion.artista, 'con ' + p.titulo].filter(Boolean).join(' · ')}</small></span>`;
+      return html`<li key=${p.id}>${p.cancion.yt ? html`<button type="button" class=${cx('pista', sola && desde === p.id && 'on')} onClick=${() => pon(p, true)}>${dentro}<i class="play" aria-label="Escuchar">▶</i></button>` : dentro}</li>`; })}</ol></section>`;
 }
 
 // ══════════ FASES ══════════
@@ -289,7 +294,8 @@ function Preparando({ j, yo, accion }) {
         ${yo.anfitrion && j.platos.length > 0 && html`<div class="cierre"><p>¿Estamos todos? Al cerrar, ${j.orden_modo === 'sistema' ? 'Mochuelín ordena los platos' : 'ordenas los platos'} y eliges la carta.</p><${Boton} clase="gordo noche" hacer=${cerrar}>Cerrar el menú<//></div>`}</section>`}
       ${cerrada && html`<section><h2>El menú está servido</h2><p class="flojo">${j.orden_modo === 'sistema' ? 'Orden de Mochuelín: de lo fresco a lo potente, y el dulce al final.' : yo.anfitrion ? 'Mueve los platos con las flechas.' : 'Orden elegido por el anfitrión.'}</p>
         <ul class="platos ordenados">${j.platos.map((p, i) => html`<${TarjetaPlato} key=${p.id} j=${j} p=${p} n=${i + 1} i=${i} total=${j.platos.length} mover=${mueve}/>`)}</ul></section>
-        <${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j}/>
+        <${Carta} j=${j} yo=${yo} accion=${accion}/>
+        ${j.platos.some((p) => p.cancion) && html`<p class="flojo sorpresa">🤫 Las canciones son sorpresa: sonarán al servir cada plato. Al terminar podréis escucharlas todas.</p>`}
         ${yo.anfitrion ? html`<div class="cierre"><p>Pulsa cuando estéis todos sentados.</p><${Boton} clase="gordo noche" hacer=${async () => { await accion('empezar'); scrollTo(0, 0); }}>¡Que empiece la jornada!<//><${Boton} clase="texto" hacer=${async () => await pregunta('Se reabre el menú para cambiar platos y se pierde el orden actual. ¿Seguro?') && accion('reabrir')}>Reabrir el menú<//></div>`
           : html`<div class="vacio"><${Mochuelin} animo="feliz"/><p>Todo listo. Cuando el anfitrión empiece, esta pantalla cobra vida.</p></div>`}`}`}
     ${tab === 'mesa' && html`<${Mesa} j=${j} yo=${yo} accion=${accion} invitar=${() => setInv(true)}/>`}
@@ -370,11 +376,11 @@ function Final({ j, yo, accion, recuerdo }) {
   if (j.fin === 'foto') return html`<${PasoFoto} j=${j} yo=${yo} recuerdo=${recuerdo}/>`;
   const hayPodio = j.votaciones && cl.length > 0; const casa = j.comensales.find((c) => c.anfitrion);
   // Sin el paso guardado (base sin 005) o si el anfitrión lo dejó a medias hace días, el recuerdo sale igualmente
-  const listo = j.fin !== 'podio' || Date.now() - new Date(j.fecha) > 2 * 864e5; const rec = listo && !esDemo(j.codigo) && html`<${ConRecuerdo} j=${j} yo=${yo} recuerdo=${recuerdo}/>`;
+  const listo = j.fin !== 'podio' || Date.now() - new Date(j.fecha) > 2 * 864e5; const rec = listo && !esDemo(j.codigo) && html`<${ConRecuerdo} j=${j} yo=${yo} recuerdo=${recuerdo}/>${j.fin === 'recuerdo' && html`<${Musica} j=${j}/>`}`;
   const sigue = j.fin === 'podio' && (yo.anfitrion ? html`<div class="cierre veredicto"><p>${hayPodio ? 'La noche no acaba aquí: quedan tres premios por repartir y la foto recuerdo.' : 'Queda la foto recuerdo, para que todos se lleven un buen recuerdo.'}</p>
       ${hayPodio ? html`<${Boton} clase="gordo noche" hacer=${() => recuerdo('paso', { a: 'premios' })}>Votar los premios extra<//><${Boton} clase="texto" hacer=${() => recuerdo('paso', { a: 'foto' })}>Ir directos a la foto<//>` : html`<${Boton} clase="gordo noche" hacer=${() => recuerdo('paso', { a: 'foto' })}>Hacer la foto recuerdo<//>`}</div>`
     : html`<p class="flojo veredicto">No te vayas: ${casa.nombre} va a abrir ${hayPodio ? 'los premios extra' : 'la foto recuerdo'}.</p>`);
-  const pie = html`<${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j}/><button class="boton texto" onClick=${() => ir('nueva')}>Montar otra jornada</button>`;
+  const pie = html`<${Carta} j=${j} yo=${yo} accion=${accion}/>${j.fin !== 'recuerdo' && html`<${Musica} j=${j}/>`}<button class="boton texto" onClick=${() => ir('nueva')}>Montar otra jornada</button>`;
   if (!hayPodio) return html`<main class="final"><${Mochuelin} animo="feliz" clase="grande"/><h1>¡Qué noche!</h1><p>${plural(j.platos.length, 'plato', 'platos')} y ninguna sobra. Gracias por venir.</p>${sigue}${rec}${pie}</main>`;
   return html`<main class=${cx('final', j.fin === 'recuerdo' && 'quieto')}>${j.fin === 'recuerdo' ? rec : html`<${Confeti}/>`}<h1>Las estrellas Mochuelín</h1>
     <div class="podio">${orden.map((p) => p ? html`<div key=${p.id} class=${`cajon c${p.puesto}`}><div class="sube"><div class="gana">${p.autor ? html`<${Mochuelin} de=${cara(autorDe(j, p))} animo="feliz"/>` : html`<${Disco} p=${{ ...p, cancion: null }} codigo=${j.codigo}/>`}</div><b>${nom(p)}</b><small>${p.titulo}</small></div><div class="bloque"><strong>${p.puesto}º</strong></div></div>` : html`<div class="cajon"></div>`)}</div>
@@ -467,7 +473,7 @@ function Condiciones() {
 // Recuerdo de una jornada inventada, para enseñar cómo queda
 function Ejemplo() {
   const [d, setD] = useState(null); useEffect(() => { intenta(async () => { const x = await import('./ejemplo.js'); setD({ j: x.EJEMPLO, foto: await x.fotoDeEjemplo() }); }); }, []);
-  return html`<${Barra}/><main class="final"><p class="flojo">Recuerdo de ejemplo, con una jornada inventada</p>${d && html`<${Recuerdo} j=${d.j} foto=${d.foto} titulo=${d.j.nombre}/>`}</main>`;
+  return html`<${Barra}/><main class="final"><p class="flojo">Recuerdo de ejemplo, con una jornada inventada</p>${d && html`<${Recuerdo} j=${d.j} foto=${d.foto} titulo=${d.j.nombre}/><${Musica} j=${d.j}/>`}</main>`;
 }
 function Llave({ codigo, token }) {
   useEffect(() => { recordar(codigo, token, { comensales: [] }); (async () => { if (sesion()) await cuenta.enCuenta('vincular', { codigo, token }).then(() => olvidar(codigo)); })().catch(() => {}).then(() => location.replace('#/j/' + codigo)); }, []);
