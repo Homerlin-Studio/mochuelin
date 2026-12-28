@@ -25,10 +25,10 @@ function Ubicacion({ v, pon, extra, ponExtra }) {
   }, [v]);
   const elige = (d) => { escrito.current = null; setLista([]); setEstado(d.conNumero ? null : 'numero'); pon(enTexto(d)); };
   const nota = { nada: 'No encuentro esa dirección. Repásala o déjala así si es correcta.', fallo: 'Ahora no puedo sugerir direcciones. Escríbela completa.', numero: 'Añade el número detrás de la calle.' }[estado];
-  return html`<div class="ubicacion"><${Campo} titulo="Dirección" nota="opcional"><input maxlength="400" autocomplete="off" placeholder="Calle, número y ciudad" value=${v} onInput=${(e) => { escrito.current = e.target.value; setEstado(null); pon(e.target.value); }}/><//>
+  return html`<div class="ubicacion"><${Campo} titulo="Dirección"><input required pattern=".*\\S.*" title="Escribe la dirección de la cena" maxlength="400" autocomplete="off" placeholder="Calle, número y ciudad" value=${v} onInput=${(e) => { escrito.current = e.target.value; setEstado(null); pon(e.target.value); }}/><//>
     ${lista.length > 0 && html`<div class="resultados direcciones" role="group" aria-label="Direcciones sugeridas">${lista.map((d) => html`<button type="button" key=${d.id} class="resultado" onClick=${() => elige(d)}><span><b>${d.calle}</b><small>${[d.zona, !d.zona.endsWith(d.provincia) && d.provincia].filter(Boolean).join(', ')}</small></span></button>`)}<small class="flojo">Direcciones de CartoCiudad, © IGN, CC BY 4.0</small></div>`}
     ${nota && html`<p class="flojo">${nota}</p>`}
-    ${v.trim() && !lista.length && html`<${Campo} titulo="Piso, puerta o indicaciones" nota="opcional"><input maxlength="120" placeholder="3.º B, timbre de Ana" value=${extra} onInput=${(e) => ponExtra(e.target.value)}/><//>`}
+    ${!lista.length && html`<${Campo} titulo="Piso, puerta e indicaciones" nota="opcional"><input maxlength="120" placeholder="3.º B, timbre de Ana" value=${extra} onInput=${(e) => ponExtra(e.target.value)}/><//>`}
     <p class="flojo">Tus invitados verán la dirección escrita y un botón para abrirla en Google Maps.</p>
     ${v.trim() && !lista.length && html`<a class="boton chico claro" href=${enMaps(v)} target="_blank" rel="noopener">Comprobar en Maps</a>`}</div>`;
 }
@@ -235,7 +235,7 @@ function Ajustes({ j, accion, cerrar }) {
   const set = (x) => setD((a) => ({ ...a, ...x })); const fijo = ['directo', 'terminada'].includes(j.estado);
   return html`<${Hoja} titulo="Ajustes" cerrar=${cerrar}>${!fijo && html`<${Campo} titulo="Nombre"><input maxlength="60" value=${d.nombre} onInput=${(e) => set({ nombre: e.target.value })}/><//>
     <${Campo} titulo="Día y hora"><input type="datetime-local" value=${d.fecha} onInput=${(e) => set({ fecha: e.target.value })}/><//>
-    <${Ubicacion} v=${d.mapa} pon=${(v) => set({ mapa: v })} extra=${d.lugar} ponExtra=${(v) => set({ lugar: v })}/><${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${async () => { if (!d.fecha) return aviso('Pon el día y la hora.', true); if (await accion('ajustes', { ...d, lugar: d.mapa.trim() ? d.lugar : '', fecha: new Date(d.fecha).toISOString() })) { aviso('Guardado'); cerrar(); } }}>Guardar<//>`}
+    <${Ubicacion} v=${d.mapa} pon=${(v) => set({ mapa: v })} extra=${d.lugar} ponExtra=${(v) => set({ lugar: v })}/><${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${async () => { if (!d.fecha) return aviso('Pon el día y la hora.', true); if (!d.mapa.trim()) return aviso('Escribe la dirección.', true); if (await accion('ajustes', { ...d, fecha: new Date(d.fecha).toISOString() })) { aviso('Guardado'); cerrar(); } }}>Guardar<//>`}
     <${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Borrar la jornada para todos? No se puede recuperar.')) { await accion('borrar'); olvidar(j.codigo); cuenta.refresca().catch(() => {}); ir(''); } }}>Borrar la jornada<//><//>`;
 }
 
