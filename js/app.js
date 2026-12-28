@@ -10,6 +10,7 @@ import { CATEGORIAS, adivinar, ordenar, clasificar } from './orden.js';
 import { DIBUJOS, dibujoDe, dibujoDelPlato, partes, svg } from './dibujos.js';
 import { PLANTILLAS, FORMATOS, plantilla, dibujar, pdf, imagen } from './carta.js';
 import { entregar, Reproductor, Recuerdo } from './resumen.js';
+import { PREMIOS, medalla, ganados } from './recuerdo.js';
 import * as musica from './musica.js';
 import { sugiere, enTexto } from './direccion.js';
 
@@ -326,17 +327,63 @@ function Confeti() {
   }, []);
   return html`<canvas ref=${r} class="confeti" aria-hidden="true"></canvas>`;
 }
-function Final({ j, yo, accion }) {
+// Después del podio el anfitrión va abriendo pasos: podio → premios → foto → recuerdo
+function Premios({ j, yo, recuerdo }) {
+  const pueden = j.comensales.filter((c) => c.vinculado).length; const casa = j.comensales.find((c) => c.anfitrion);
+  const lista = PREMIOS.map((p) => ({ ...p, ...j.premios.find((x) => x.id === p.id), platos: j.platos.filter((q) => p.id !== 'maridaje' || q.cancion) })).filter((p) => p.platos.length);
+  const todos = lista.every((p) => p.n_votos >= pueden); const cerrar = async () => { if (!lista.some((p) => p.n_votos) && !await pregunta('Nadie ha votado todavía. ¿Seguimos sin premios extra?')) return; if (lista.some((p) => p.n_votos) && !todos && !await pregunta('Aún faltan votos. ¿Descubrimos ya los premios?', 'Descubrirlos')) return; await recuerdo('paso', { a: 'foto' }); };
+  return html`<main class="final premios"><h1>Premios extra</h1><p>Elige un plato para cada premio. No vale votarse a uno mismo.</p>
+    ${lista.map((p) => { const v = p.platos.filter((q) => !q.mio); return html`<section key=${p.id} class="premio"><header><${Medalla} id=${p.id}/><div><h2>${p.nombre}</h2><p>${p.nota}</p></div></header>
+      ${v.length ? html`<div class="candidatos" role="radiogroup" aria-label=${p.nombre}>${v.map((q) => html`<button type="button" role="radio" key=${q.id} aria-checked=${p.mio === q.id} class=${p.mio === q.id ? 'on' : ''} onClick=${() => { navigator.vibrate?.(20); intenta(() => recuerdo('votar', { premio: p.id, plato: q.id })); }}><${Disco} p=${{ ...q, cancion: null }} codigo=${j.codigo}/><b>${q.titulo}</b>${p.id === 'maridaje' && html`<small>♪ ${q.cancion.titulo || 'Su canción'}</small>`}</button>`)}</div>` : html`<p class="flojo">Aquí solo compiten tus platos. Que decidan los demás.</p>`}
+      <p class="cuenta">${p.n_votos >= pueden ? '¡Han votado todos!' : `${p.n_votos} de ${pueden} han votado`}</p></section>`; })}
+    ${yo.anfitrion ? html`<div class="cierre pie-fijo"><${Boton} clase=${todos ? 'gordo' : 'gordo noche'} hacer=${cerrar}>Descubrir los premios<//></div>` : html`<p class="flojo">${casa.nombre} descubrirá los premios cuando hayáis votado.</p>`}</main>`;
+}
+const Medalla = ({ id }) => html`<span class="medalla" dangerouslySetInnerHTML=${{ __html: medalla(id) }}></span>`;
+function Ganadores({ j, lento }) {
+  const g = ganados(j); if (!g.length) return null;
+  return html`<section class=${cx('ganadores', lento && 'lento')}>${g.map((p, i) => html`<article key=${p.id} style=${`--i:${i}`}><${Medalla} id=${p.id}/><div><small style=${`color:${p.color}`}>${p.nombre}</small><b>${y(p.platos.map((q) => q.titulo))}</b><span>de ${y([...new Set(p.platos.map((q) => autorDe(j, q)?.nombre || 'alguien'))])}</span></div></article>`)}</section>`;
+}
+const FOTO_GRANDE = [[[1600, 0.82], [1400, 0.76], [1100, 0.7]], 850000];
+function HacerFoto({ recuerdo, texto, clase = 'gordo' }) {
+  const [sube, setSube] = useState(false);
+  return html`<label class=${cx('boton', clase, 'de-foto', sube && 'subiendo')}><input type="file" accept="image/*" disabled=${sube} onChange=${async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; setSube(true); await intenta(async () => recuerdo('foto', { foto: await encoger(f, ...FOTO_GRANDE) })); setSube(false); }}/>${sube ? 'Guardando la foto…' : texto}</label>`;
+}
+function useFotoRecuerdo(j) { const [f, setF] = useState(undefined); useEffect(() => { let v = true; setF(undefined); if (!j.foto_recuerdo) { setF(null); return; } verFoto(j.codigo, j.foto_recuerdo).then((d) => v && setF(d)).catch(() => v && setF(null)); return () => { v = false; }; }, [j.foto_recuerdo]); return f; }
+function PasoFoto({ j, yo, recuerdo }) {
+  const foto = useFotoRecuerdo(j); const casa = j.comensales.find((c) => c.anfitrion); const hay = ganados(j).length > 0;
+  return html`<main class="final">${hay && html`<${Confeti}/>`}<h1>${hay ? 'Y los premios son…' : 'La foto recuerdo'}</h1><${Ganadores} j=${j} lento/>
+    <section class=${cx('hacer-foto', hay && 'despues')}>${hay && html`<h2>La foto recuerdo</h2>`}
+      ${foto ? html`<div class="polaroid"><img src=${foto} alt="Foto recuerdo de la jornada"/><span>${j.nombre}</span></div>` : html`<${Mochuelin} animo="sorpresa" clase="guia"/>`}
+      ${yo.anfitrion ? html`<p>${foto ? '¿Os gusta? Es la que irá en el recuerdo de todos.' : 'Juntaos todos y haz una foto. Irá en el recuerdo que se lleva cada uno.'}</p>
+        ${foto ? html`<${Boton} clase="gordo" hacer=${() => recuerdo('paso', { a: 'recuerdo' })}>Crear el recuerdo<//><${HacerFoto} recuerdo=${recuerdo} texto="Repetir la foto" clase="claro"/>`
+          : html`<${HacerFoto} recuerdo=${recuerdo} texto="📷 Hacer la foto"/><${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Crear el recuerdo sin foto? Podrás añadirla después.', 'Crear sin foto')) await recuerdo('paso', { a: 'recuerdo' }); }}>Seguir sin foto<//>`}`
+        : html`<p>${foto ? `¡Qué guapos! ${casa.nombre} está a punto de crear el recuerdo.` : `¡Juntaos! ${casa.nombre} va a hacer la foto.`}</p>`}</section></main>`;
+}
+function ConRecuerdo({ j, yo, recuerdo }) {
+  const foto = useFotoRecuerdo(j); if (foto === undefined) return html`<section class="recuerdo"><${Mochuelin} clase="guia"/><p>Buscando la foto…</p></section>`;
+  return html`<${Recuerdo} j=${j} foto=${foto}/>${j.fin === 'recuerdo' && yo.anfitrion && html`<${HacerFoto} recuerdo=${recuerdo} texto=${foto ? 'Cambiar la foto' : 'Añadir la foto recuerdo'} clase="claro"/>`}`;
+}
+function Final({ j, yo, accion, recuerdo }) {
   const cl = useMemo(() => clasificar(j.platos), [j.rev]); const podio = cl.slice(0, 3); const nom = (p) => autorDe(j, p)?.nombre || (p.mio ? 'Tú' : 'Autor secreto'); const orden = [podio[1], podio[0], podio[2]];
-  const gana = cl.filter((p) => p.puesto === 1);
-  if (!j.votaciones || !cl.length) return html`<main class="final"><${Mochuelin} animo="feliz" clase="grande"/><h1>¡Qué noche!</h1><p>${plural(j.platos.length, 'plato', 'platos')} y ninguna sobra. Gracias por venir.</p><${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j}/></main>`;
-  return html`<main class="final"><${Confeti}/><h1>Las estrellas Mochuelín</h1>
+  const gana = cl.filter((p) => p.puesto === 1); const antes = useRef(j.fin); useEffect(() => { if (antes.current !== j.fin) { antes.current = j.fin; scrollTo(0, 0); } }, [j.fin]);
+  if (j.fin === 'premios') return html`<${Premios} j=${j} yo=${yo} recuerdo=${recuerdo}/>`;
+  if (j.fin === 'foto') return html`<${PasoFoto} j=${j} yo=${yo} recuerdo=${recuerdo}/>`;
+  const hayPodio = j.votaciones && cl.length > 0; const casa = j.comensales.find((c) => c.anfitrion);
+  // Sin el paso guardado (base sin 005) o si el anfitrión lo dejó a medias hace días, el recuerdo sale igualmente
+  const listo = j.fin !== 'podio' || Date.now() - new Date(j.fecha) > 2 * 864e5; const rec = listo && !esDemo(j.codigo) && html`<${ConRecuerdo} j=${j} yo=${yo} recuerdo=${recuerdo}/>`;
+  const sigue = j.fin === 'podio' && (yo.anfitrion ? html`<div class="cierre veredicto"><p>${hayPodio ? 'La noche no acaba aquí: quedan tres premios por repartir y la foto recuerdo.' : 'Queda la foto recuerdo, para que todos se lleven un buen recuerdo.'}</p>
+      ${hayPodio ? html`<${Boton} clase="gordo noche" hacer=${() => recuerdo('paso', { a: 'premios' })}>Votar los premios extra<//><${Boton} clase="texto" hacer=${() => recuerdo('paso', { a: 'foto' })}>Ir directos a la foto<//>` : html`<${Boton} clase="gordo noche" hacer=${() => recuerdo('paso', { a: 'foto' })}>Hacer la foto recuerdo<//>`}</div>`
+    : html`<p class="flojo veredicto">No te vayas: ${casa.nombre} va a abrir ${hayPodio ? 'los premios extra' : 'la foto recuerdo'}.</p>`);
+  const pie = html`<${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j}/><button class="boton texto" onClick=${() => ir('nueva')}>Montar otra jornada</button>`;
+  if (!hayPodio) return html`<main class="final"><${Mochuelin} animo="feliz" clase="grande"/><h1>¡Qué noche!</h1><p>${plural(j.platos.length, 'plato', 'platos')} y ninguna sobra. Gracias por venir.</p>${sigue}${rec}${pie}</main>`;
+  return html`<main class=${cx('final', j.fin === 'recuerdo' && 'quieto')}>${j.fin === 'recuerdo' ? rec : html`<${Confeti}/>`}<h1>Las estrellas Mochuelín</h1>
     <div class="podio">${orden.map((p) => p ? html`<div key=${p.id} class=${`cajon c${p.puesto}`}><div class="sube"><div class="gana">${p.autor ? html`<${Mochuelin} de=${cara(autorDe(j, p))} animo="feliz"/>` : html`<${Disco} p=${{ ...p, cancion: null }} codigo=${j.codigo}/>`}</div><b>${nom(p)}</b><small>${p.titulo}</small></div><div class="bloque"><strong>${p.puesto}º</strong></div></div>` : html`<div class="cajon"></div>`)}</div>
     <p class="veredicto">${gana.length > 1 ? html`Empate en lo más alto: <b>${y(gana.map((p) => `${p.titulo} (${nom(p)})`))}</b>` : html`Gana <b>${gana[0].titulo}</b>, de ${nom(gana[0])}`}</p>
+    ${sigue}<${Ganadores} j=${j}/>
     <section class="tabla"><h2>Todos los platos</h2><ol>${cl.map((p) => html`<li><span class="puesto">${p.puesto}</span><div><b>${p.titulo}</b><small>${nom(p)}</small><${Estrellas} n=${p.media}/> <em>${String(p.media).replace('.', ',')}</em>
       ${p.votos && html`<p class="votos">${p.votos.map((v) => `${j.comensales.find((c) => c.id === v.c)?.nombre} ${v.e}`).join(' · ')}</p>`}</div></li>`)}</ol></section>
     <${Boton} clase="gordo" hacer=${() => compartir(`«${j.nombre}» ya tiene podio:\n${podio.map((p) => `${['🥇', '🥈', '🥉'][p.puesto - 1]} ${p.titulo}, de ${nom(p)} (${String(p.media).replace('.', ',')})`).join('\n')}`)}>Presumir del podio<//>
-    <${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j}/><button class="boton texto" onClick=${() => ir('nueva')}>Montar otra jornada</button></main>`;
+    ${j.fin !== 'recuerdo' && rec}${pie}</main>`;
 }
 
 // ══════════ JORNADA ══════════
@@ -348,14 +395,15 @@ function Jornada({ codigo }) {
     let v = true, t; const vuelta = async () => {
       clearTimeout(t); let d; try { if (document.visibilityState === 'visible') { d = await api(codigo).ver(codigo, llave(codigo), rev.current); if (!v) return; if (d) pon(d); if (sinRed.current > 1) aviso('Conexión recuperada'); sinRed.current = 0; } }
       catch (e) { if (!v) return; if (e.nuestro) { setErr(e.message); return; } if (++sinRed.current === 2) aviso('Sin conexión. Lo sigo intentando.', true); }
-      const vivo = estado.current === 'directo'; t = setTimeout(vuelta, Math.min(20000, (esDemo(codigo) ? 700 : vivo ? 2500 : 6000) * (1 + sinRed.current))); };
+      const vivo = ['directo', 'premios', 'foto'].includes(estado.current); t = setTimeout(vuelta, Math.min(20000, (esDemo(codigo) ? 700 : vivo ? 2500 : 6000) * (1 + sinRed.current))); };
     vuelta(); const vis = () => document.visibilityState === 'visible' && vuelta(); document.addEventListener('visibilitychange', vis);
     return () => { v = false; clearTimeout(t); document.removeEventListener('visibilitychange', vis); };
   }, [codigo]);
-  const estado = useRef(); estado.current = j?.estado;
+  const estado = useRef(); estado.current = j?.estado === 'terminada' ? j.fin : j?.estado;
   useEffect(() => { document.body.dataset.fase = j && !j.invitacion ? (j.estado === 'directo' ? 'noche' : j.estado === 'terminada' ? 'fiesta' : 'dia') : 'dia'; if (j) document.title = j.nombre + ' · Mochuelín'; return () => { document.body.dataset.fase = 'dia'; document.title = 'Mochuelín · Cenas con banda sonora'; }; }, [j?.estado, j?.nombre]);
   useEffect(() => { document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--fondo').trim()); }, [j?.estado]);
   const accion = useCallback(async (a, d) => { const r = await api(codigo).accion(codigo, llave(codigo), a, d); pon(r); return r; }, [codigo]);
+  const recuerdo = useCallback(async (a, d) => { const r = await api(codigo).recuerdo(codigo, llave(codigo), a, d); pon(r); return r; }, [codigo]);
   if (err) return html`<${Barra}/><main class="nada"><${Mochuelin} animo="dormido" clase="grande"/><h1>${err}</h1><button class="boton" onClick=${() => { olvidar(codigo); cuenta.refresca().catch(() => {}); ir(''); }}>Volver al inicio</button></main>`;
   if (!j) return html`<${Barra}/><main class="nada"><${Mochuelin} animo="normal" clase="grande"/><p>Poniendo la mesa…</p></main>`;
   if (j.invitacion) return html`<${Invitacion} j=${j} entrar=${pon}/>`;
@@ -363,7 +411,7 @@ function Jornada({ codigo }) {
   const dias = j.fecha && Math.ceil((new Date(j.fecha).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
   return html`<header class="cabecera"><a href="#/" aria-label="Inicio">←</a><div><b>${j.nombre}</b>${j.estado !== 'directo' && html`<small>${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`, dias > 0 && j.estado !== 'terminada' && (dias === 1 ? '¡mañana!' : `faltan ${dias} días`), dias === 0 && j.fecha && '¡es hoy!'].filter(Boolean).join(' · ')}</small>`}</div>
     ${yo.anfitrion && html`<button aria-label="Ajustes" onClick=${() => setAj(true)}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>`}</header>${!esDemo(codigo) && html`<${Empujones} callado=${j.estado === 'directo'}/>`}
-    <${Fase} key=${j.estado === 'cerrada' ? 'abierta' : j.estado} j=${j} yo=${yo} accion=${accion}/>${aj && html`<${Ajustes} j=${j} accion=${accion} cerrar=${() => setAj(false)}/>`}`;
+    <${Fase} key=${j.estado === 'cerrada' ? 'abierta' : j.estado} j=${j} yo=${yo} accion=${accion} recuerdo=${recuerdo}/>${aj && html`<${Ajustes} j=${j} accion=${accion} cerrar=${() => setAj(false)}/>`}`;
 }
 
 // ══════════ RUTAS ══════════
@@ -395,7 +443,7 @@ function Privacidad() {
   return html`<${Vuelve}/><main class="privacidad"><h1>Privacidad</h1>
     <p>Mochuelín es una aplicación gratuita y sin anuncios propios de Homerlin SL. Para cualquier duda, escribe a través de <a href="https://homerlin.com">homerlin.com</a>.</p>
     <h2>Qué guardamos</h2><p><b>De tu cuenta:</b> tu correo, tu nombre y cuándo entraste por última vez. Si entras con Google, solo recibimos de Google tu correo y tu nombre. La contraseña se guarda cifrada y nadie puede leerla. El correo de confirmación se envía con Resend.</p>
-    <p><b>De cada jornada:</b> nombres, platos, fotos, canciones, aportaciones, votos y la dirección, si el anfitrión la pone. Lo ven las personas de esa mesa. Quien tiene la invitación ve antes de entrar el título, la fecha y los nombres.</p>
+    <p><b>De cada jornada:</b> nombres, platos, fotos, la foto recuerdo, canciones, aportaciones, votos y la dirección, si el anfitrión la pone. Lo ven las personas de esa mesa. Quien tiene la invitación ve antes de entrar el título, la fecha y los nombres.</p>
     <p><b>De los avisos:</b> si los activas, el identificador que tu navegador crea para poder enviártelos. Son recordatorios de tus jornadas y, alguna vez, mensajes de Mochuelín. Los apagas cuando quieras en los ajustes del móvil.</p>
     <p>Todo está en Supabase, en la Unión Europea. En tu móvil se guarda tu sesión. No usamos cookies de publicidad ni de seguimiento, ni vendemos datos.</p>
     <h2>Borrar tus datos</h2><p>En Tu cuenta puedes borrar la cuenta entera al momento, con las jornadas que has montado y tus platos y votos en las demás. El anfitrión puede borrar una jornada desde Ajustes.</p>

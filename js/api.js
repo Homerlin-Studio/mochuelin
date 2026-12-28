@@ -54,6 +54,7 @@ const servidor = {
   ver: (codigo, token, rev) => rpc('jg_ver', { codigo, token, rev }),
   entrar: (codigo, comensal, nombre) => rpc('jg_entrar', { codigo, comensal, nombre, sesion: sesion() }),
   accion: (codigo, token, accion, datos = {}) => rpc('jg_accion', { codigo, token, accion, datos }),
+  recuerdo: (codigo, token, accion, datos = {}) => rpc('jg_recuerdo', { codigo, token, accion, datos }),
   foto: (codigo, token, foto) => rpc('jg_foto', { codigo, token, foto }),
 };
 export const esDemo = (codigo) => !hayServidor || codigo.startsWith('prueba');
@@ -70,19 +71,19 @@ export function verFoto(codigo, id) {
 }
 
 // Encoge la foto en el propio móvil antes de subirla.
-export async function encoger(archivo) {
+export async function encoger(archivo, tallas = [[1000, 0.78], [800, 0.7], [600, 0.6]], tope = 400000) {
   const url = URL.createObjectURL(archivo);
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
-    for (const [lado, q] of [[1000, 0.78], [800, 0.7], [600, 0.6]]) {
+    for (const [lado, q] of tallas) {
       const e = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement('canvas');
       c.width = Math.round(img.naturalWidth * e); c.height = Math.round(img.naturalHeight * e);
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       const d = c.toDataURL('image/jpeg', q);
-      if (d.length < 400000) return d;
+      if (d.length < tope) return d;
     }
   } catch { throw new Error('No he podido abrir esa foto. Prueba con otra.'); } finally { URL.revokeObjectURL(url); }
   throw new Error('Esa foto pesa demasiado.');

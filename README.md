@@ -33,3 +33,9 @@ Letras: Google Fonts (licencia OFL y Apache). Bibliotecas: Preact, HTM y qrcode-
 - `supabase/004_autores.sql`: retira el modo «autor siempre secreto». Al terminar, los nombres se ven siempre.
 - `supabase/003_avatares.sql`: guarda el avatar elegido. Sin él, la web da a cada persona uno al azar.
 - `js/dibujos.js`: dibujo de cada plato sin foto, elegido por las palabras del título. Para que reconozca una comida nueva basta añadir la palabra a la lista de su dibujo.
+
+## Final de la jornada
+
+- `supabase/005_recuerdo.sql`: premios extra, foto recuerdo y recuerdo (función `jg_recuerdo`). Incluye 004. Sin él, la web termina en el podio y enseña un recuerdo sin premios ni foto.
+- `js/recuerdo.js` dibuja el resumen animado y el menú recuerdo; `js/resumen.js` son sus pantallas. `#/ejemplo` enseña uno inventado (`js/ejemplo.js`).
+- El vídeo descargado lleva una melodía propia: las canciones de YouTube no se pueden guardar.
