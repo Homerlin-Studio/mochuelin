@@ -112,6 +112,8 @@ async function correo(a: string, codigo: string, alta: boolean) {
 }
 
 // ── Google ──
+// El identificador de cliente es público (viaja en la dirección al entrar). MOCHUELIN_GOOGLE_ID lo cambia sin tocar el código.
+const googleId = () => env("MOCHUELIN_GOOGLE_ID") || "154280041591-0s0lf4033vdfl4fceua6kufc82fol7pp.apps.googleusercontent.com";
 // deno-lint-ignore no-explicit-any
 let certs: { hasta: number; keys: any[] } = { hasta: 0, keys: [] };
 async function deGoogle(token: string, nonce: string) {
@@ -129,7 +131,7 @@ async function deGoogle(token: string, nonce: string) {
   if (!await crypto.subtle.verify(RS, await crypto.subtle.importKey("jwk", k, RS, false, ["verify"]), de64(f), utf(`${c}.${p}`))) return null;
   const d = JSON.parse(new TextDecoder().decode(de64(p)));
   const s = Date.now() / 1000;
-  const vale = ["https://accounts.google.com", "accounts.google.com"].includes(d.iss) && d.aud === env("MOCHUELIN_GOOGLE_ID") &&
+  const vale = ["https://accounts.google.com", "accounts.google.com"].includes(d.iss) && d.aud === googleId() &&
     d.exp > s - 30 && d.iat < s + 60 && d.email_verified === true && !!nonce && d.nonce === nonce;
   return vale ? d : null;
 }
@@ -157,7 +159,7 @@ Deno.serve(async (req) => {
   try {
     switch (b?.accion) {
       case "config":
-        return responde({ google: env("MOCHUELIN_GOOGLE_ID") || null, correo: !!env("MOCHUELIN_RESEND_KEY"), vapid: (await claves()).publica });
+        return responde({ google: googleId(), correo: !!env("MOCHUELIN_RESEND_KEY"), vapid: (await claves()).publica });
       case "alta":
       case "olvido": {
         if (!EMAIL.test(email) || email.length > 200) return responde({ error: "email" }, 400);
@@ -179,7 +181,7 @@ Deno.serve(async (req) => {
         return pide(d) ?? responde(d);
       }
       case "google": {
-        const g = env("MOCHUELIN_GOOGLE_ID") && await deGoogle(cadena(b.token, 4000), cadena(b.nonce, 100)).catch(() => null);
+        const g = googleId() && await deGoogle(cadena(b.token, 4000), cadena(b.nonce, 100)).catch(() => null);
         if (!g) return responde({ error: "google" }, 400);
         const d = await bd("jg_srv_google", { correo: String(g.email).toLowerCase(), nombre: cadena(g.given_name || g.name, 30) || null });
         return pide(d) ?? responde(d);
