@@ -233,3 +233,4 @@ dialog.pregunta[open]{display:grid;gap:14px}.pregunta p{font-weight:700;font-siz
 /* Banda sonora al terminar */
 .musica .pista{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:0;min-height:52px}.pista span{flex:1;min-width:0}.pista .play{flex:none;width:44px;height:44px;border-radius:50%;background:var(--tinta);color:#fff;display:grid;place-items:center;font-style:normal;font-size:.95rem;padding-left:3px}.pista.on .play{background:var(--tomate)}.musica .reproductor{margin:4px 0 8px}.sorpresa{text-align:center}
 .cabecera,.barra{z-index:7}.reproductor{position:relative;z-index:5}
+.tapado article{opacity:0}.ganadores>h2{margin-top:10px}

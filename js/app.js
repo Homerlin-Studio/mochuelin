@@ -308,13 +308,16 @@ function Preparando({ j, yo, accion, seccion }) {
     ${ed && html`<${EditarPlato} j=${j} plato=${ed.id ? ed : null} cerrar=${() => setEd(null)} accion=${accion}/>`}${inv && html`<${Invitar} j=${j} cerrar=${() => setInv(false)}/>`}</main>`;
 }
 
-function Directo({ j, yo, accion }) {
+function Directo({ j, yo, accion, recuerdo }) {
   const [suena, setSuena] = useState(false);
   const i = j.platos.findIndex((p) => p.id === j.plato_actual); const p = j.platos[i]; const sig = j.platos[i + 1];
   useEffect(() => { let l; const pide = () => document.visibilityState === 'visible' && navigator.wakeLock?.request('screen').then((x) => { l = x; }).catch(() => {}); pide(); document.addEventListener('visibilitychange', pide); return () => { document.removeEventListener('visibilitychange', pide); l?.release(); }; }, []);
   const servir = async (q) => { await accion('servir', { id: q.id }); scrollTo(0, 0); };
   const votan = p ? j.comensales.filter((c) => c.vinculado).length - 1 : 0; const a = p && autorDe(j, p);
-  const seguir = async () => { if (j.votaciones && p && !p.n_votos && !await pregunta('Este plato no tiene votos. ¿Seguimos igualmente?')) return; if (sig) await servir(sig); else if (await pregunta('¿Terminar la jornada y descubrir el resultado?')) await accion('terminar'); };
+  const especiales = j.votaciones && !esDemo(j.codigo);
+  const seguir = async () => { if (j.votaciones && p && !p.n_votos && !await pregunta('Este plato no tiene votos. ¿Seguimos igualmente?')) return; if (sig) await servir(sig);
+    else if (especiales) { if (await pregunta('¿Abrir las votaciones especiales? Las estrellas de los platos ya no se podrán cambiar.', 'Abrirlas')) { await accion('terminar'); await recuerdo('paso', { a: 'premios' }); } }
+    else if (await pregunta('¿Terminar la jornada y descubrir el resultado?')) await accion('terminar'); };
   if (!p) return html`<main class="directo inicio"><${Mochuelin} animo="feliz" clase="grande"/><h1>Se abre el telón</h1><p>${plural(j.platos.length, 'plato', 'platos')}, ${plural(j.platos.filter((x) => x.cancion).length, 'canción', 'canciones')} y mucha hambre.</p>
     ${yo.anfitrion ? html`<${Boton} clase="gordo" hacer=${() => servir(j.platos[0])}>Sacar el primer plato<//>` : html`<p class="flojo">Esperando al primer plato…</p>`}</main>`;
   return html`<main class="directo"><ol class="progreso" aria-label=${`Plato ${i + 1} de ${j.platos.length}`}>${j.platos.map((x, k) => html`<li class=${k < i ? 'hecho' : k === i ? 'ahora' : ''}></li>`)}</ol>
@@ -325,7 +328,7 @@ function Directo({ j, yo, accion }) {
       <p class="cuenta">${p.n_votos >= votan ? '¡Han votado todos!' : `${p.n_votos} de ${votan} han votado`}</p></section>`}
     ${!j.votando && j.votaciones && !yo.anfitrion && html`<p class="flojo">${p.n_votos ? 'Votación cerrada. El resultado, al final.' : 'Come tranquilo. La votación se abre enseguida.'}</p>`}
     ${yo.anfitrion && html`<div class="mandos">${j.votaciones && (j.votando ? html`<${Boton} clase=${p.n_votos >= votan ? 'gordo' : 'claro'} hacer=${() => accion('cerrar_votos')}>Cerrar la votación<//>` : html`<${Boton} clase=${p.n_votos ? 'claro' : 'gordo'} hacer=${() => accion('abrir_votos')}>${p.n_votos ? 'Reabrir la votación' : 'Abrir la votación'}<//>`)}
-      ${!j.votando && html`<${Boton} clase=${!j.votaciones || p.n_votos ? 'gordo' : 'claro'} hacer=${seguir}>${sig ? html`Siguiente: ${sig.titulo}` : 'Terminar la jornada'}<//>`}</div>`}</main>`;
+      ${!j.votando && html`<${Boton} clase=${!j.votaciones || p.n_votos ? 'gordo' : 'claro'} hacer=${seguir}>${sig ? html`Siguiente: ${sig.titulo}` : especiales ? 'Votaciones especiales' : 'Terminar la jornada'}<//>`}</div>`}</main>`;
 }
 function Confeti() {
   const r = useRef();
@@ -337,21 +340,25 @@ function Confeti() {
   }, []);
   return html`<canvas ref=${r} class="confeti" aria-hidden="true"></canvas>`;
 }
-// Después del podio el anfitrión va abriendo pasos: podio → premios → foto → recuerdo
+// Tras puntuar el último plato: votaciones especiales (premios) → entrega de premios y foto (foto) → recuerdo.
+// En la base la jornada pasa a «terminada» al abrirlas. El resultado no se enseña hasta la entrega.
 function Premios({ j, yo, recuerdo }) {
   const pueden = j.comensales.filter((c) => c.vinculado).length; const casa = j.comensales.find((c) => c.anfitrion);
   const lista = PREMIOS.map((p) => ({ ...p, ...j.premios.find((x) => x.id === p.id), platos: j.platos.filter((q) => p.id !== 'maridaje' || q.cancion) })).filter((p) => p.platos.length);
-  const todos = lista.every((p) => p.n_votos >= pueden); const cerrar = async () => { if (!lista.some((p) => p.n_votos) && !await pregunta('Nadie ha votado todavía. ¿Seguimos sin premios extra?')) return; if (lista.some((p) => p.n_votos) && !todos && !await pregunta('Aún faltan votos. ¿Descubrimos ya los premios?', 'Descubrirlos')) return; await recuerdo('paso', { a: 'foto' }); };
-  return html`<main class="final premios"><h1>Premios extra</h1><p>Elige un plato para cada premio. No vale votarse a uno mismo.</p>
+  const todos = lista.every((p) => p.n_votos >= pueden); const cerrar = async () => { if (!lista.some((p) => p.n_votos) && !await pregunta('Nadie ha votado todavía. ¿Seguimos sin premios especiales?')) return; if (lista.some((p) => p.n_votos) && !todos && !await pregunta('Aún faltan votos. ¿Pasamos ya a la entrega de premios?', 'Entregarlos')) return; await recuerdo('paso', { a: 'foto' }); };
+  return html`<main class="final premios"><h1>Votaciones especiales</h1><p>Antes de los premios, elige un plato para cada premio. No vale votarse a uno mismo.</p>
     ${lista.map((p) => { const v = p.platos.filter((q) => !q.mio); return html`<section key=${p.id} class="premio"><header><${Medalla} id=${p.id}/><div><h2>${p.nombre}</h2><p>${p.nota}</p></div></header>
       ${v.length ? html`<div class="candidatos" role="radiogroup" aria-label=${p.nombre}>${v.map((q) => html`<button type="button" role="radio" key=${q.id} aria-checked=${p.mio === q.id} class=${p.mio === q.id ? 'on' : ''} onClick=${() => { navigator.vibrate?.(20); intenta(() => recuerdo('votar', { premio: p.id, plato: q.id })); }}><${Disco} p=${{ ...q, cancion: null }} codigo=${j.codigo}/><b>${q.titulo}</b>${p.id === 'maridaje' && html`<small>♪ ${q.cancion.titulo || 'Su canción'}</small>`}</button>`)}</div>` : html`<p class="flojo">Aquí solo compiten tus platos. Que decidan los demás.</p>`}
       <p class="cuenta">${p.n_votos >= pueden ? '¡Han votado todos!' : `${p.n_votos} de ${pueden} han votado`}</p></section>`; })}
-    ${yo.anfitrion ? html`<div class="cierre pie-fijo"><${Boton} clase=${todos ? 'gordo' : 'gordo noche'} hacer=${cerrar}>Descubrir los premios<//></div>` : html`<p class="flojo">${casa.nombre} descubrirá los premios cuando hayáis votado.</p>`}</main>`;
+    ${yo.anfitrion ? html`<div class="cierre pie-fijo"><${Boton} clase=${todos ? 'gordo' : 'gordo noche'} hacer=${cerrar}>Entrega de premios<//></div>` : html`<p class="flojo">Cuando hayáis votado, ${casa.nombre} abrirá la entrega de premios.</p>`}</main>`;
 }
 const Medalla = ({ id }) => html`<span class="medalla" dangerouslySetInnerHTML=${{ __html: medalla(id) }}></span>`;
 function Ganadores({ j, lento }) {
-  const g = ganados(j); if (!g.length) return null;
-  return html`<section class=${cx('ganadores', lento && 'lento')}>${g.map((p, i) => html`<article key=${p.id} style=${`--i:${i}`}><${Medalla} id=${p.id}/><div><small style=${`color:${p.color}`}>${p.nombre}</small><b>${y(p.platos.map((q) => q.titulo))}</b><span>de ${y([...new Set(p.platos.map((q) => autorDe(j, q)?.nombre || 'alguien'))])}</span></div></article>`)}</section>`;
+  // En la entrega se descubren uno a uno cuando asoman en pantalla, después del podio
+  const g = ganados(j); const r = useRef(); const [ya, setYa] = useState(!lento);
+  useEffect(() => { if (ya || !r.current) return; let t; const nace = Date.now(); const o = new IntersectionObserver(([e]) => { clearTimeout(t); if (e.isIntersecting) t = setTimeout(() => setYa(true), Math.max(300, lento - (Date.now() - nace))); }, { threshold: 0.25 }); o.observe(r.current); return () => { clearTimeout(t); o.disconnect(); }; }, []);
+  if (!g.length) return null;
+  return html`<section ref=${r} class=${cx('ganadores', lento && (ya ? 'lento' : 'tapado'))}>${lento && html`<h2>Premios especiales</h2>`}${g.map((p, i) => html`<article key=${p.id} style=${`--i:${i}`}><${Medalla} id=${p.id}/><div><small style=${`color:${p.color}`}>${p.nombre}</small><b>${y(p.platos.map((q) => q.titulo))}</b><span>de ${y([...new Set(p.platos.map((q) => autorDe(j, q)?.nombre || 'alguien'))])}</span></div></article>`)}</section>`;
 }
 const FOTO_GRANDE = [[[1600, 0.82], [1400, 0.76], [1100, 0.7]], 850000];
 function HacerFoto({ recuerdo, texto, clase = 'gordo' }) {
@@ -359,9 +366,15 @@ function HacerFoto({ recuerdo, texto, clase = 'gordo' }) {
   return html`<label class=${cx('boton', clase, 'de-foto', sube && 'subiendo')}><input type="file" accept="image/*" disabled=${sube} onChange=${async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; setSube(true); await intenta(async () => recuerdo('foto', { foto: await encoger(f, ...FOTO_GRANDE) })); setSube(false); }}/>${sube ? 'Guardando la foto…' : texto}</label>`;
 }
 function useFotoRecuerdo(j) { const [f, setF] = useState(undefined); useEffect(() => { let v = true; setF(undefined); if (!j.foto_recuerdo) { setF(null); return; } verFoto(j.codigo, j.foto_recuerdo).then((d) => v && setF(d)).catch(() => v && setF(null)); return () => { v = false; }; }, [j.foto_recuerdo]); return f; }
+const nombreDe = (j, p) => autorDe(j, p)?.nombre || (p.mio ? 'Tú' : 'Autor secreto');
+function Podio({ j, cl }) {
+  const orden = [cl[1], cl[0], cl[2]]; const gana = cl.filter((p) => p.puesto === 1); const nom = (p) => nombreDe(j, p);
+  return html`<div class="podio">${orden.map((p) => p ? html`<div key=${p.id} class=${`cajon c${p.puesto}`}><div class="sube"><div class="gana">${p.autor ? html`<${Mochuelin} de=${cara(autorDe(j, p))} animo="feliz"/>` : html`<${Disco} p=${{ ...p, cancion: null }} codigo=${j.codigo}/>`}</div><b>${nom(p)}</b><small>${p.titulo}</small></div><div class="bloque"><strong>${p.puesto}º</strong></div></div>` : html`<div class="cajon"></div>`)}</div>
+    <p class="veredicto">${gana.length > 1 ? html`Empate en lo más alto: <b>${y(gana.map((p) => `${p.titulo} (${nom(p)})`))}</b>` : html`Gana <b>${gana[0].titulo}</b>, de ${nom(gana[0])}`}</p>`;
+}
 function PasoFoto({ j, yo, recuerdo }) {
-  const foto = useFotoRecuerdo(j); const casa = j.comensales.find((c) => c.anfitrion); const hay = ganados(j).length > 0;
-  return html`<main class="final">${hay && html`<${Confeti}/>`}<h1>${hay ? 'Y los premios son…' : 'La foto recuerdo'}</h1><${Ganadores} j=${j} lento/>
+  const foto = useFotoRecuerdo(j); const casa = j.comensales.find((c) => c.anfitrion); const cl = useMemo(() => clasificar(j.platos), [j.rev]); const hayPodio = j.votaciones && cl.length > 0; const hay = hayPodio || ganados(j).length > 0;
+  return html`<main class="final">${hay && html`<${Confeti}/>`}<h1>${hay ? 'Entrega de premios' : 'La foto recuerdo'}</h1>${hayPodio && html`<${Podio} j=${j} cl=${cl}/>`}<${Ganadores} j=${j} lento=${hayPodio ? 3800 : 600}/>
     <section class=${cx('hacer-foto', hay && 'despues')}>${hay && html`<h2>La foto recuerdo</h2>`}
       ${foto ? html`<div class="polaroid"><img src=${foto} alt="Foto recuerdo de la jornada"/><span>${j.nombre}</span></div>` : html`<${Mochuelin} animo="sorpresa" clase="guia"/>`}
       ${yo.anfitrion ? html`<p>${foto ? '¿Os gusta? Es la que irá en el recuerdo de todos.' : 'Juntaos todos y haz una foto. Irá en el recuerdo que se lleva cada uno.'}</p>
@@ -374,21 +387,23 @@ function ConRecuerdo({ j, yo, recuerdo }) {
   return html`<${Recuerdo} j=${j} foto=${foto}/>${j.fin === 'recuerdo' && yo.anfitrion && html`<${HacerFoto} recuerdo=${recuerdo} texto=${foto ? 'Cambiar la foto' : 'Añadir la foto recuerdo'} clase="claro"/>`}`;
 }
 function Final({ j, yo, accion, recuerdo }) {
-  const cl = useMemo(() => clasificar(j.platos), [j.rev]); const podio = cl.slice(0, 3); const nom = (p) => autorDe(j, p)?.nombre || (p.mio ? 'Tú' : 'Autor secreto'); const orden = [podio[1], podio[0], podio[2]];
-  const gana = cl.filter((p) => p.puesto === 1); const antes = useRef(j.fin); useEffect(() => { if (antes.current !== j.fin) { antes.current = j.fin; scrollTo(0, 0); } }, [j.fin]);
+  const cl = useMemo(() => clasificar(j.platos), [j.rev]); const podio = cl.slice(0, 3); const nom = (p) => nombreDe(j, p);
+  const antes = useRef(j.fin); useEffect(() => { if (antes.current !== j.fin) { antes.current = j.fin; scrollTo(0, 0); } }, [j.fin]);
   if (j.fin === 'premios') return html`<${Premios} j=${j} yo=${yo} recuerdo=${recuerdo}/>`;
   if (j.fin === 'foto') return html`<${PasoFoto} j=${j} yo=${yo} recuerdo=${recuerdo}/>`;
   const hayPodio = j.votaciones && cl.length > 0; const casa = j.comensales.find((c) => c.anfitrion);
   // Sin el paso guardado (base sin 005) o si el anfitrión lo dejó a medias hace días, el recuerdo sale igualmente
   const listo = j.fin !== 'podio' || Date.now() - new Date(j.fecha) > 2 * 864e5; const rec = listo && !esDemo(j.codigo) && html`<${ConRecuerdo} j=${j} yo=${yo} recuerdo=${recuerdo}/>${j.fin === 'recuerdo' && html`<${Musica} j=${j}/>`}`;
-  const sigue = j.fin === 'podio' && (yo.anfitrion ? html`<div class="cierre veredicto"><p>${hayPodio ? 'La noche no acaba aquí: quedan tres premios por repartir y la foto recuerdo.' : 'Queda la foto recuerdo, para que todos se lleven un buen recuerdo.'}</p>
-      ${hayPodio ? html`<${Boton} clase="gordo noche" hacer=${() => recuerdo('paso', { a: 'premios' })}>Votar los premios extra<//><${Boton} clase="texto" hacer=${() => recuerdo('paso', { a: 'foto' })}>Ir directos a la foto<//>` : html`<${Boton} clase="gordo noche" hacer=${() => recuerdo('paso', { a: 'foto' })}>Hacer la foto recuerdo<//>`}</div>`
-    : html`<p class="flojo veredicto">No te vayas: ${casa.nombre} va a abrir ${hayPodio ? 'los premios extra' : 'la foto recuerdo'}.</p>`);
+  // Solo se ve si las votaciones especiales no llegaron a abrirse (se fue la red): nadie ve el resultado antes de la entrega
+  if (j.fin === 'podio' && j.votaciones && !listo) return html`<main class="final"><${Mochuelin} animo="sorpresa" clase="grande"/><h1>Votaciones especiales</h1>
+    ${yo.anfitrion ? html`<p>Quedan tres premios por votar antes de la entrega.</p><${Boton} clase="gordo noche" hacer=${() => recuerdo('paso', { a: 'premios' })}>Abrir las votaciones<//><${Boton} clase="texto" hacer=${() => recuerdo('paso', { a: 'foto' })}>Ir directos a la entrega de premios<//>`
+      : html`<p>No te vayas: ${casa.nombre} las abre enseguida.</p>`}</main>`;
+  const sigue = j.fin === 'podio' && (yo.anfitrion ? html`<div class="cierre veredicto"><p>Queda la foto recuerdo, para que todos se lleven un buen recuerdo.</p><${Boton} clase="gordo noche" hacer=${() => recuerdo('paso', { a: 'foto' })}>Hacer la foto recuerdo<//></div>`
+    : html`<p class="flojo veredicto">No te vayas: ${casa.nombre} va a abrir la foto recuerdo.</p>`);
   const pie = html`<${Carta} j=${j} yo=${yo} accion=${accion}/>${j.fin !== 'recuerdo' && html`<${Musica} j=${j}/>`}<button class="boton texto" onClick=${() => ir('nueva')}>Montar otra jornada</button>`;
   if (!hayPodio) return html`<main class="final"><${Mochuelin} animo="feliz" clase="grande"/><h1>¡Qué noche!</h1><p>${plural(j.platos.length, 'plato', 'platos')} y ninguna sobra. Gracias por venir.</p>${sigue}${rec}${pie}</main>`;
   return html`<main class=${cx('final', j.fin === 'recuerdo' && 'quieto')}>${j.fin === 'recuerdo' ? rec : html`<${Confeti}/>`}<h1>Las estrellas Mochuelín</h1>
-    <div class="podio">${orden.map((p) => p ? html`<div key=${p.id} class=${`cajon c${p.puesto}`}><div class="sube"><div class="gana">${p.autor ? html`<${Mochuelin} de=${cara(autorDe(j, p))} animo="feliz"/>` : html`<${Disco} p=${{ ...p, cancion: null }} codigo=${j.codigo}/>`}</div><b>${nom(p)}</b><small>${p.titulo}</small></div><div class="bloque"><strong>${p.puesto}º</strong></div></div>` : html`<div class="cajon"></div>`)}</div>
-    <p class="veredicto">${gana.length > 1 ? html`Empate en lo más alto: <b>${y(gana.map((p) => `${p.titulo} (${nom(p)})`))}</b>` : html`Gana <b>${gana[0].titulo}</b>, de ${nom(gana[0])}`}</p>
+    <${Podio} j=${j} cl=${cl}/>
     ${sigue}<${Ganadores} j=${j}/>
     <section class="tabla"><h2>Todos los platos</h2><ol>${cl.map((p) => html`<li><span class="puesto">${p.puesto}</span><div><b>${p.titulo}</b><small>${nom(p)}</small><${Estrellas} n=${p.media}/> <em>${String(p.media).replace('.', ',')}</em>
       ${p.votos && html`<p class="votos">${p.votos.map((v) => `${j.comensales.find((c) => c.id === v.c)?.nombre} ${v.e}`).join(' · ')}</p>`}</div></li>`)}</ol></section>

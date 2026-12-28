@@ -36,7 +36,7 @@ Letras: Google Fonts (licencia OFL y Apache). Bibliotecas: Preact, HTM y qrcode-
 
 ## Final de la jornada
 
-- `supabase/005_recuerdo.sql`: premios extra, foto recuerdo y recuerdo (función `jg_recuerdo`). Incluye 004. Sin él, la web termina en el podio y enseña un recuerdo sin premios ni foto.
+- `supabase/005_recuerdo.sql`: votaciones especiales tras el último plato, entrega de premios, foto recuerdo y recuerdo (función `jg_recuerdo`). Incluye 004. Sin él, la web termina en el podio y enseña un recuerdo sin premios ni foto.
 - `supabase/006_avisos_mesa.sql`: avisos a toda la mesa por cada plato y cada cosa de la despensa.
 - `js/recuerdo.js` dibuja el resumen animado y el menú recuerdo; `js/resumen.js` son sus pantallas. `#/ejemplo` enseña uno inventado (`js/ejemplo.js`).
 - El vídeo descargado lleva una melodía propia: las canciones de YouTube no se pueden guardar.
