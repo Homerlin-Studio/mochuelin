@@ -22,7 +22,7 @@ Letras: Google Fonts (licencia OFL y Apache). Bibliotecas: Preact, HTM y qrcode-
 ## Cuentas y notificaciones
 
 - `supabase/002_cuentas.sql`: cuentas propias (no usa Supabase Auth), sesiones, notificaciones, recordatorios y administración. Cambia `CORREO_ADMIN` antes de ejecutarlo.
-- `supabase/functions/jg-cuenta`: correo con código, entrada con Google, envío de notificaciones. Sin verificación de JWT. Secretos: `MOCHUELIN_RESEND_KEY` y, para Google, `MOCHUELIN_GOOGLE_ID`.
+- `supabase/functions/jg-cuenta`: correo y contraseña (un código solo para confirmar o recuperar), entrada con Google, envío de notificaciones. Sin verificación de JWT. Secretos: `MOCHUELIN_RESEND_KEY` y, para Google, `MOCHUELIN_GOOGLE_ID`.
 - `pg_cron` llama a la función cada 15 minutos para los recordatorios.
 - `js/direccion.js`: sugerencias de direcciones con CartoCiudad (IGN, CC BY 4.0).
 - Pruebas: `tests/servidor.mjs` (con `FUNCION` apuntando a la función compilada), `tests/reglas.mjs` y `tests/avisos.mjs`.

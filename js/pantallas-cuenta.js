@@ -36,7 +36,6 @@ export function Acceso({ titulo, nota }) {
     codigo: async () => { if (codigo.length !== 6) no('El código tiene 6 cifras.'); if (tipo === 'olvido') claveBien(); const c = await cuenta.confirma(email, codigo, tipo === 'olvido' ? clave : null); aviso(tipo === 'olvido' ? 'Contraseña cambiada' : `¡Qué bien que hayas venido, ${c.nombre}!`); },
   }[modo];
   const envia = (e) => { e.preventDefault(); e.target.querySelector('.boton.gordo').click(); };
-  const google = conf?.google && !(cuenta.iOS && cuenta.instalada()); // en el iPhone, la vuelta de Google no siempre regresa a la app instalada
   const elCorreo = html`<${Campo} titulo="Tu correo"><input type="email" name="email" autocomplete=${modo === 'olvido' ? 'email' : 'username'} autocapitalize="none" maxlength="200" placeholder="nombre@correo.es" value=${email} onInput=${(e) => setEmail(e.target.value)}/><//>`;
   if (modo === 'codigo') return html`<section class="acceso"><h2>${tipo === 'olvido' ? 'Contraseña nueva' : 'Confirma tu correo'}</h2><p>He mandado un código a <b>${email.trim()}</b>. Si no lo ves, busca en el correo no deseado.${tipo === 'crear' ? ' Solo te lo pido esta vez.' : ''}</p>
     <form onSubmit=${envia} novalidate><${Campo} titulo="Código de 6 cifras"><input class="cifras" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value=${codigo} onInput=${(e) => setCodigo(e.target.value.replace(/\D/g, ''))}/><//>
@@ -46,7 +45,7 @@ export function Acceso({ titulo, nota }) {
   return html`<section class="acceso">${titulo && html`<h2>${titulo}</h2>`}${nota && html`<p>${nota}</p>`}
     ${modo === 'olvido' ? html`<h2>¿Has olvidado la contraseña?</h2><p>Te mando un código al correo para poner una nueva.</p>`
       : html`<div class="pestanas" role="tablist">${[['crear', 'Crear cuenta'], ['entrar', 'Ya tengo cuenta']].map(([m, t]) => html`<button type="button" role="tab" aria-selected=${modo === m} class=${modo === m ? 'on' : ''} onClick=${() => { cambia(m); if (m === 'crear') setTipo('crear'); }}>${t}</button>`)}</div>
-      ${google && html`<button class="boton gordo claro" onClick=${() => cuenta.aGoogle(conf.google)}>${ICONO_G} Seguir con Google</button><p class="o">o con tu correo</p>`}`}
+      ${conf?.google && html`<button class="boton gordo claro" onClick=${() => cuenta.aGoogle(conf.google)}>${ICONO_G} Seguir con Google</button><p class="o">o con tu correo</p>`}`}
     <form key=${modo} onSubmit=${envia} novalidate>
       ${modo === 'crear' && html`<${Campo} titulo="Tu nombre" nota="así te verán en la mesa"><input name="nombre" maxlength="30" autocomplete="given-name" value=${nombre} onInput=${(e) => setNombre(e.target.value)}/><//>`}
       ${elCorreo}
