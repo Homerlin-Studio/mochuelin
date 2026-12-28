@@ -37,13 +37,13 @@ export function Acceso({ titulo, nota }) {
   }[modo];
   const envia = (e) => e.preventDefault(); // Intro pulsa el botón de tipo submit, que ya hace el trabajo
   const elCorreo = html`<${Campo} titulo="Tu correo"><input type="email" name="email" autocomplete=${modo === 'olvido' ? 'email' : 'username'} autocapitalize="none" maxlength="200" placeholder="nombre@correo.es" value=${email} onInput=${(e) => setEmail(e.target.value)}/><//>`;
-  if (modo === 'codigo') return html`<section class="acceso"><h2>${tipo === 'olvido' ? 'Contraseña nueva' : 'Confirma tu correo'}</h2><p>${mandado ? html`He mandado un código a <b>${email.trim()}</b>. Si no lo ves, busca en el correo no deseado.` : html`Escribe el código que tienes para <b>${email.trim()}</b>.`}${tipo === 'crear' ? ' Solo te lo pido esta vez.' : ''}</p>
+  if (modo === 'codigo') return html`<section class="acceso"><h2>${tipo === 'olvido' ? 'Contraseña nueva' : 'Confirma tu correo'}</h2><p>${mandado ? html`He mandado un código a <b>${email.trim()}</b>. Si no lo ves, busca en el correo no deseado. Los códigos anteriores ya no valen.` : html`Escribe el código que tienes para <b>${email.trim()}</b>.`}${tipo === 'crear' ? ' Solo te lo pido esta vez.' : ''}</p>
     <form onSubmit=${envia} novalidate><${Campo} titulo="Código de 6 cifras"><input class="cifras" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value=${codigo} onInput=${(e) => setCodigo(e.target.value.replace(/\D/g, ''))}/><//>
       ${tipo === 'olvido' && html`<${Clave} titulo="Contraseña nueva" v=${clave} pon=${setClave} nueva avisa=${avisa}/>`}
       <${Boton} type="submit" clase="gordo" hacer=${hacer}>${tipo === 'olvido' ? 'Guardar y entrar' : 'Confirmar'}<//></form>
     <div class="fila centrada"><${Boton} clase="texto" disabled=${falta > 0} hacer=${pide}>${falta > 0 ? `Mandarlo otra vez en ${falta} s` : mandado ? 'Mandarlo otra vez' : 'Mandarme uno al correo'}<//><button class="boton texto" onClick=${() => cambia(tipo)}>Cambiar el correo</button></div></section>`;
   return html`<section class="acceso">${titulo && html`<h2>${titulo}</h2>`}${nota && html`<p>${nota}</p>`}
-    ${modo === 'olvido' ? html`<h2>¿Has olvidado la contraseña?</h2><p>Te mando un código al correo para poner una nueva.</p>`
+    ${modo === 'olvido' ? html`<h2>¿Has olvidado la contraseña?</h2><p>Te mando un código al correo para poner una nueva. Si ya tienes uno, no pidas otro: toca «Ya tengo un código».</p>`
       : html`<div class="pestanas" role="tablist">${[['crear', 'Crear cuenta'], ['entrar', 'Ya tengo cuenta']].map(([m, t]) => html`<button type="button" role="tab" aria-selected=${modo === m} class=${modo === m ? 'on' : ''} onClick=${() => { cambia(m); if (m === 'crear') setTipo('crear'); }}>${t}</button>`)}</div>
       ${conf?.google && html`<button class="boton gordo claro" onClick=${() => cuenta.aGoogle(conf.google)}>${ICONO_G} Seguir con Google</button><p class="o">o con tu correo</p>`}`}
     <form key=${modo} onSubmit=${envia} novalidate>

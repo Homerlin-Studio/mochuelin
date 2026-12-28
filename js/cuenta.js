@@ -25,7 +25,7 @@ const FALLOS = {
   muchos: 'Has pedido muchos correos. Prueba dentro de una hora.', cupo: 'Hoy no podemos mandar más correos. Entra con Google o prueba mañana.',
   bloqueada: 'Esta cuenta está bloqueada.', existe: 'Ya hay una cuenta con ese correo. Entra con tu contraseña.', no_existe: 'No hay ninguna cuenta con ese correo.', mal: 'La contraseña no es correcta.',
   sin_clave: 'Esa cuenta entra con Google. Para usar contraseña, toca «He olvidado la contraseña».', fallos: 'Demasiados intentos. Espera 15 minutos o cambia la contraseña.', clave: 'Esa contraseña no vale. Usa al menos 8 caracteres.',
-  caducado: 'Ese código ha caducado. Pide otro.', codigo: 'Ese código no es correcto.', nombre: 'Escribe tu nombre.',
+  caducado: 'Ese código ha caducado. Pide otro.', codigo: 'Ese código no es. Si has pedido más de uno, solo vale el último.', nombre: 'Escribe tu nombre.',
   google: 'Google no ha confirmado tu cuenta. Prueba con el correo.', correo: 'No he podido mandarte el correo. Prueba otra vez.',
   sin_correo: 'Todavía no se pueden mandar correos.', permiso: 'No tienes permiso para hacer eso.', texto: 'Escribe un título y un mensaje.',
 };
