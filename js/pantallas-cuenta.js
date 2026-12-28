@@ -4,7 +4,7 @@ import { guarda } from './api.js';
 import { Mochuelin, PLUMAS } from './mochuelin.js';
 import { CATEGORIAS, avatar, alAzar } from './avatares.js';
 import * as cuenta from './cuenta.js';
-import { Boton, Hoja, Campo, Opciones, aviso, intenta, pregunta, ir, plural } from './piezas.js';
+import { Barra, Boton, Hoja, Campo, Opciones, aviso, intenta, pregunta, ir, plural } from './piezas.js';
 
 const ICONO_COMPARTIR = html`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#0A7AFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M8 6.5L12 3l4 3.5M7 10H5v11h14V10h-2"/></svg>`;
 const ICONO_MAS = html`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#2A1533" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><path d="M12 8v8M8 12h8"/></svg>`;
@@ -124,11 +124,10 @@ function ElegirAvatar({ yo, cerrar }) {
 const COLORES = ['castañas', 'verde azulado', 'rosas', 'azules', 'doradas', 'moradas', 'verdes', 'rojas', 'grises', 'marrones', 'coral', 'ciruela'];
 
 // ══════════ MI CUENTA ══════════
-const Volver = () => html`<button class="atras" onClick=${() => ir('')}>← Inicio</button>`;
 export function MiCuenta({ yo }) {
   const [n, setN] = useState(yo.nombre); const [hoja, setHoja] = useState(null); const e = cuenta.estadoAvisos();
   const probar = async () => { const r = await cuenta.funcion('prueba', { sesion: guarda.lee('ses') }); aviso(r.enviados ? 'Enviado. Debería llegarte ahora.' : 'No hay ningún móvil con avisos. Actívalos otra vez.', !r.enviados); };
-  return html`<main class="cuenta"><${Volver}/><h1>Tu cuenta</h1><p class="flojo">${yo.email}</p>
+  return html`<${Barra}/><main class="mi-perfil"><h1>Tu cuenta</h1><p class="flojo">${yo.email}</p>
     ${yo.avatar && html`<section class="yo-mochuelo"><${Mochuelin} de=${yo.avatar} animo="feliz"/><div><h2>Tu mochuelín</h2><p>Te acompaña en todas las jornadas.</p><button class="boton" onClick=${() => setHoja('avatar')}>Cambiarlo</button></div></section>`}
     <form class="sumar" onSubmit=${(ev) => { ev.preventDefault(); intenta(async () => { await cuenta.enCuenta('nombre', { nombre: n }); await cuenta.refresca(); aviso('Guardado'); }); }}><input aria-label="Tu nombre" required maxlength="30" value=${n} onInput=${(ev) => setN(ev.target.value)}/><button class="boton claro">Guardar</button></form>
     <section><h2>Avisos</h2>${e === 'si' ? html`<p>Activados en este móvil.</p><${Boton} clase="claro" hacer=${probar}>Enviarme uno de prueba<//>`
@@ -160,7 +159,7 @@ export function Admin() {
   useEffect(() => { panel(); }, []); useEffect(() => { const t = setTimeout(busca, u ? 300 : 0); return () => clearTimeout(t); }, [q]);
   const hace = async (accion) => { await cuenta.admin(accion, { id: ab.id }); setAb(null); busca(); panel(); };
   const cifra = (n, t) => html`<li><b>${n}</b><span>${t}</span></li>`;
-  return html`<main class="cuenta"><${Volver}/><h1>Administración</h1>
+  return html`<${Barra} volver=${() => ir('cuenta')} texto="Tu cuenta"/><main class="mi-perfil"><h1>Administración</h1>
     ${p && html`<ul class="cifras-admin">${cifra(p.cuentas, 'usuarios')}${cifra(p.nuevas, 'nuevos esta semana')}${cifra(p.con_avisos, 'con avisos')}${cifra(p.jornadas, 'jornadas')}${cifra(p.proximas, 'por celebrar')}${cifra(p.correos_hoy, 'correos hoy')}</ul>`}
     <section><h2>Enviar un aviso</h2><${Mensaje} hecho=${panel}/></section>
     <section><h2>Usuarios${u ? ` (${u.total})` : ''}</h2><input type="search" aria-label="Buscar usuario" placeholder="Nombre o correo" value=${q} onInput=${(e) => setQ(e.target.value)}/>

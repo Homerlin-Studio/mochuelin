@@ -1,7 +1,7 @@
 import { html, render, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from '../vendor/preact-htm.js';
 import qrcode from '../vendor/qrcode.js';
 import { api, hayServidor, esDemo, guarda, misJornadas, recordar, olvidar, llave, sesion, verFoto, encoger } from './api.js';
-import { ir, cx, fechaLarga, hora, y, plural, aviso, Avisos, intenta, pregunta, Preguntas, Boton, Hoja, Interruptor, Opciones, Campo } from './piezas.js';
+import { ir, cx, fechaLarga, hora, y, plural, aviso, Avisos, intenta, pregunta, Preguntas, Barra, Boton, Hoja, Interruptor, Opciones, Campo } from './piezas.js';
 import * as cuenta from './cuenta.js';
 import { Acceso, Empujones, MiCuenta, Admin } from './pantallas-cuenta.js';
 import { Mochuelin, Estrellas, Votar, PLUMAS } from './mochuelin.js';
@@ -102,7 +102,7 @@ function Crear() {
     const r = await api().crear({ ...d, fecha: new Date(d.fecha).toISOString() });
     if (esDemo(r.codigo)) recordar(r.codigo, r.token, r.jornada); else cuenta.refresca().catch(() => {}); guarda.pon('recien', r.codigo); ir('j/' + r.codigo);
   };
-  return html`<main class="crear"><button class="atras" onClick=${() => (paso ? setPaso(paso - 1) : ir(''))}>← ${paso ? 'Atrás' : 'Inicio'}</button>
+  return html`<${Barra} volver=${() => { if (!paso) return ir(''); setPaso(paso - 1); scrollTo(0, 0); }} texto=${paso ? 'Atrás' : 'Inicio'}>${paso > 0 && html`<button type="button" class="atras" onClick=${async () => { if (await pregunta('¿Salir sin guardar la jornada?', 'Salir')) ir(''); }}>Salir</button>`}<//><main class="crear">
     <${Mochuelin} animo=${['normal', 'sorpresa', 'feliz'][paso]} clase="guia"/>
     <div key=${paso} class="paso">
     ${paso === 0 && html`<form onSubmit=${sigue}><h1>¿Qué celebramos?</h1>
@@ -127,7 +127,7 @@ function Invitacion({ j, entrar }) {
   const [quien, setQuien] = useState(mio || null); const [nuevo, setNuevo] = useState(null);
   const ok = async (c, n) => { const r = await api(j.codigo).entrar(j.codigo, c, n); cuenta.refresca().catch(() => {}); entrar(r.jornada); };
   const casa = j.comensales.find((c) => c.anfitrion);
-  return html`<main class="invitacion"><p class="flojo">${casa.nombre} te invita a</p><h1>${j.nombre}</h1>
+  return html`<${Barra}/><${Empujones} callado=${!yo}/><main class="invitacion"><p class="flojo">${casa.nombre} te invita a</p><h1>${j.nombre}</h1>
     <p class="cuando">${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`].filter(Boolean).join(' · ')}</p>
     ${!yo ? html`<${Acceso} titulo="Entra para sentarte" nota="Crea tu cuenta y elige tu sitio en la mesa."/>` : html`<h2>¿Quién eres?</h2>
     <ul class="buhos elegir">${j.comensales.map((c) => html`<li key=${c.id}><button disabled=${c.vinculado} class=${quien?.id === c.id ? 'on' : ''} onClick=${() => { setQuien(c); setNuevo(null); }}>
@@ -356,13 +356,13 @@ function Jornada({ codigo }) {
   useEffect(() => { document.body.dataset.fase = j && !j.invitacion ? (j.estado === 'directo' ? 'noche' : j.estado === 'terminada' ? 'fiesta' : 'dia') : 'dia'; if (j) document.title = j.nombre + ' · Mochuelín'; return () => { document.body.dataset.fase = 'dia'; document.title = 'Mochuelín · Cenas con banda sonora'; }; }, [j?.estado, j?.nombre]);
   useEffect(() => { document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--fondo').trim()); }, [j?.estado]);
   const accion = useCallback(async (a, d) => { const r = await api(codigo).accion(codigo, llave(codigo), a, d); pon(r); return r; }, [codigo]);
-  if (err) return html`<main class="nada"><${Mochuelin} animo="dormido" clase="grande"/><h1>${err}</h1><button class="boton" onClick=${() => { olvidar(codigo); cuenta.refresca().catch(() => {}); ir(''); }}>Volver al inicio</button></main>`;
-  if (!j) return html`<main class="nada"><${Mochuelin} animo="normal" clase="grande"/><p>Poniendo la mesa…</p></main>`;
-  if (j.invitacion) return html`<${Invitacion} j=${j} entrar=${pon}/><${Empujones} callado=${!cuenta.miCuenta()}/>`;
+  if (err) return html`<${Barra}/><main class="nada"><${Mochuelin} animo="dormido" clase="grande"/><h1>${err}</h1><button class="boton" onClick=${() => { olvidar(codigo); cuenta.refresca().catch(() => {}); ir(''); }}>Volver al inicio</button></main>`;
+  if (!j) return html`<${Barra}/><main class="nada"><${Mochuelin} animo="normal" clase="grande"/><p>Poniendo la mesa…</p></main>`;
+  if (j.invitacion) return html`<${Invitacion} j=${j} entrar=${pon}/>`;
   const yo = j.comensales.find((c) => c.id === j.yo); const Fase = { abierta: Preparando, cerrada: Preparando, directo: Directo, terminada: Final }[j.estado];
   const dias = j.fecha && Math.ceil((new Date(j.fecha).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
-  return html`${!esDemo(codigo) && html`<${Empujones} callado=${j.estado === 'directo'}/>`}<header class="cabecera"><a href="#/" aria-label="Inicio">←</a><div><b>${j.nombre}</b>${j.estado !== 'directo' && html`<small>${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`, dias > 0 && j.estado !== 'terminada' && (dias === 1 ? '¡mañana!' : `faltan ${dias} días`), dias === 0 && j.fecha && '¡es hoy!'].filter(Boolean).join(' · ')}</small>`}</div>
-    ${yo.anfitrion && html`<button aria-label="Ajustes" onClick=${() => setAj(true)}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>`}</header>
+  return html`<header class="cabecera"><a href="#/" aria-label="Inicio">←</a><div><b>${j.nombre}</b>${j.estado !== 'directo' && html`<small>${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`, dias > 0 && j.estado !== 'terminada' && (dias === 1 ? '¡mañana!' : `faltan ${dias} días`), dias === 0 && j.fecha && '¡es hoy!'].filter(Boolean).join(' · ')}</small>`}</div>
+    ${yo.anfitrion && html`<button aria-label="Ajustes" onClick=${() => setAj(true)}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>`}</header>${!esDemo(codigo) && html`<${Empujones} callado=${j.estado === 'directo'}/>`}
     <${Fase} key=${j.estado === 'cerrada' ? 'abierta' : j.estado} j=${j} yo=${yo} accion=${accion}/>${aj && html`<${Ajustes} j=${j} accion=${accion} cerrar=${() => setAj(false)}/>`}`;
 }
 
@@ -374,7 +374,7 @@ function App() {
   // la mesa se vuelve a pedir al entrar o salir de la cuenta
   const [, r, c, l, tok] = h.split('/'); const demo = r === 'j' && c && esDemo(c.toLowerCase());
   if (r === 'j' && l === 'llave' && tok) return html`<${Llave} codigo=${c} token=${tok}/>`;
-  const falta = hayServidor && !yo; const pideCuenta = html`<main><button class="atras" onClick=${() => ir('')}>← Inicio</button><${Mochuelin} animo="feliz" clase="guia"/><${Acceso}/></main>`;
+  const falta = hayServidor && !yo; const pideCuenta = html`<${Barra}/><main><${Mochuelin} animo="feliz" clase="guia"/><${Acceso}/></main>`;
   return html`${r === 'privacidad' ? html`<${Privacidad}/>`
     : r === 'condiciones' ? html`<${Condiciones}/>`
     : r === 'j' && c ? html`<${Jornada} key=${c + (demo ? '' : yo?.email)} codigo=${c.toLowerCase()}/>`
@@ -383,12 +383,15 @@ function App() {
     : r === 'admin' && yo?.admin ? html`<${Admin}/>`
     : html`${hayServidor && html`<${Empujones}/>`}<${Portada} yo=${yo}/>`}<${Preguntas}/><${Avisos}/>`;
 }
+// Volver de las páginas legales: a la última pantalla de Mochuelín, o al inicio si se llegó desde un enlace
+let antes = '';
+addEventListener('hashchange', (e) => { const h = new URL(e.oldURL).hash; if (!/^#\/(privacidad|condiciones)|\/llave\/|token=/.test(h)) antes = h; });
 function Vuelve() {
   useLayoutEffect(() => { scrollTo({ top: 0, behavior: 'instant' }); }, []);
-  return html`<button class="atras" onClick=${() => (history.length > 1 ? history.back() : ir(''))}>← Volver</button>`;
+  return html`<${Barra} volver=${() => { location.hash = antes || '#/'; }} texto=${antes.length > 2 ? 'Volver' : 'Inicio'}/>`;
 }
 function Privacidad() {
-  return html`<main class="privacidad"><${Vuelve}/><h1>Privacidad</h1>
+  return html`<${Vuelve}/><main class="privacidad"><h1>Privacidad</h1>
     <p>Mochuelín es una aplicación gratuita y sin anuncios propios de Homerlin SL. Para cualquier duda, escribe a través de <a href="https://homerlin.com">homerlin.com</a>.</p>
     <h2>Qué guardamos</h2><p><b>De tu cuenta:</b> tu correo, tu nombre y cuándo entraste por última vez. Si entras con Google, solo recibimos de Google tu correo y tu nombre. La contraseña se guarda cifrada y nadie puede leerla. El correo de confirmación se envía con Resend.</p>
     <p><b>De cada jornada:</b> nombres, platos, fotos, canciones, aportaciones, votos y la dirección, si el anfitrión la pone. Lo ven las personas de esa mesa. Quien tiene la invitación ve antes de entrar el título, la fecha y los nombres.</p>
@@ -400,7 +403,7 @@ function Privacidad() {
     <p>Consulta también la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">política de privacidad de Google</a> y nuestras <a href="#/condiciones">condiciones del servicio</a>.</p></main>`;
 }
 function Condiciones() {
-  return html`<main class="privacidad"><${Vuelve}/><h1>Condiciones del servicio</h1>
+  return html`<${Vuelve}/><main class="privacidad"><h1>Condiciones del servicio</h1>
     <p>Mochuelín es una aplicación gratuita de Homerlin SL para organizar cenas con platos y canciones entre amigos. Al crear una cuenta o usarla aceptas estas condiciones. Para cualquier duda, escribe a través de <a href="https://homerlin.com">homerlin.com</a>.</p>
     <h2>Tu cuenta</h2><p>Necesitas una cuenta para montar una jornada o unirte a ella. Usa un correo tuyo y guarda bien la contraseña. Debes tener al menos 14 años, o el permiso de tu madre, padre o tutor. Puedes borrar la cuenta cuando quieras en Tu cuenta.</p>
     <h2>Lo que publicas</h2><p>Los platos, fotos y textos que añades siguen siendo tuyos. Nos das permiso para guardarlos y enseñarlos a las personas de tu jornada, solo para que la aplicación funcione. Sube únicamente fotos y textos que puedas compartir.</p>
@@ -414,14 +417,14 @@ function Condiciones() {
 // Enlaces personales de antes de las cuentas: el sitio pasa a la cuenta de quien lo abre.
 function Llave({ codigo, token }) {
   useEffect(() => { recordar(codigo, token, { comensales: [] }); (async () => { if (sesion()) await cuenta.enCuenta('vincular', { codigo, token }).then(() => olvidar(codigo)); })().catch(() => {}).then(() => location.replace('#/j/' + codigo)); }, []);
-  return html`<main class="nada"><${Mochuelin} clase="grande"/><p>Abriendo…</p></main>`;
+  return html`<${Barra}/><main class="nada"><${Mochuelin} clase="grande"/><p>Abriendo…</p></main>`;
 }
 
 document.body.dataset.fase = 'dia';
 if (hayServidor) {
   let mal = null;
   await cuenta.vueltaDeGoogle().catch((e) => { mal = e.message; });
-  if (!cuenta.miCuenta()) await cuenta.refresca().catch(() => { mal = 'No hay conexión. Prueba otra vez.'; });
+  if (!cuenta.miCuenta()) await Promise.race([cuenta.refresca(), new Promise((_, no) => setTimeout(no, 6000))]).catch(() => { mal = 'No hay conexión. Prueba otra vez.'; });
   if (mal) setTimeout(() => aviso(mal, true), 300);
   cuenta.alDia()?.catch((e) => console.error(e));
 }

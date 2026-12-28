@@ -9,6 +9,9 @@ export const hora = (f) => new Date(f).toLocaleTimeString('es-ES', { hour: '2-di
 export const y = (l) => new Intl.ListFormat('es', { type: 'conjunction' }).format(l);
 export const plural = (n, u, v) => `${n} ${n === 1 ? u : v}`;
 
+/** Barra fija de arriba. Toda pantalla lleva esta o la cabecera de la jornada: en la app instalada no hay botón de atrás del navegador. */
+export const Barra = ({ volver = () => ir(''), texto = 'Inicio', children }) => html`<header class="barra"><button type="button" class="atras" onClick=${volver}>← ${texto}</button>${children}</header>`;
+
 // ── avisos ──
 let ponAviso = () => {};
 export const aviso = (t, mal = false) => ponAviso({ t, mal, k: Math.random() });
@@ -44,7 +47,7 @@ export function Hoja({ titulo, cerrar, children, clase = '' }) {
   const d = useRef();
   useEffect(() => { const n = d.current; n.showModal(); return () => n.open && n.close(); }, []);
   return html`<dialog ref=${d} class=${'hoja ' + clase} aria-label=${titulo} onCancel=${(e) => { e.preventDefault(); cerrar(); }} onClick=${(e) => e.target === d.current && cerrar()}>
-    <div class="hoja-dentro"><header><h2>${titulo}</h2><button type="button" class="cerrar" aria-label="Cerrar" onClick=${cerrar}>✕</button></header>${children}</div></dialog>`;
+    <header><h2>${titulo}</h2><button type="button" class="cerrar" aria-label="Cerrar" onClick=${cerrar}>✕</button></header><div class="hoja-dentro">${children}</div></dialog>`;
 }
 export const Interruptor = ({ si, cambia, titulo, nota }) => html`<label class="interruptor"><span><b>${titulo}</b>${nota && html`<small>${nota}</small>`}</span>
   <input type="checkbox" role="switch" checked=${si} onChange=${(e) => cambia(e.target.checked)}/><i aria-hidden="true"></i></label>`;
