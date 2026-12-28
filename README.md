@@ -26,3 +26,8 @@ Letras: Google Fonts (licencia OFL y Apache). Bibliotecas: Preact, HTM y qrcode-
 - `pg_cron` llama a la función cada 15 minutos para los recordatorios.
 - `js/direccion.js`: sugerencias de direcciones con CartoCiudad (IGN, CC BY 4.0).
 - Pruebas: `tests/servidor.mjs` (con `FUNCION` apuntando a la función compilada), `tests/reglas.mjs` y `tests/avisos.mjs`.
+
+## Avatares
+
+- `js/avatares.js`: catálogo de mochuelines por categorías, hecho de piezas reutilizables. Para añadir uno basta una línea en `CATEGORIAS`; las claves son letras minúsculas y no se cambian, porque se guardan en la cuenta.
+- `supabase/003_avatares.sql`: guarda el avatar elegido. Sin él, la web da a cada persona uno al azar.

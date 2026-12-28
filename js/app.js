@@ -5,6 +5,7 @@ import { ir, cx, fechaLarga, hora, y, plural, aviso, Avisos, intenta, pregunta, 
 import * as cuenta from './cuenta.js';
 import { Acceso, Empujones, MiCuenta, Admin } from './pantallas-cuenta.js';
 import { Mochuelin, Estrellas, Votar, PLUMAS } from './mochuelin.js';
+import { avatar } from './avatares.js';
 import { CATEGORIAS, adivinar, categoria, ordenar, clasificar } from './orden.js';
 import { PLANTILLAS, FORMATOS, plantilla, dibujar, pdf, imagen } from './carta.js';
 import * as musica from './musica.js';
@@ -58,6 +59,8 @@ function Disco({ p, codigo, girando, clase = '' }) {
     <div class="plato"><div class="comida" style=${foto ? `background-image:url("${foto}")` : ''}>${!foto && html`<span>${emoji}</span>`}</div></div></div>`;
 }
 const Cancion = ({ c }) => c && html`<p class="cancion"><span aria-hidden="true">♪</span> ${[c.titulo || 'Canción sin título', c.artista].filter(Boolean).join(', ')}</p>`;
+// El avatar del perfil o, mientras no lo haya, uno al azar que siempre es el mismo para esa persona
+const cara = (c) => c.avatar || '~' + c.id;
 const autorDe = (j, p) => (p.autor ? j.comensales.find((c) => c.id === p.autor) : null);
 
 // ══════════ PORTADA ══════════
@@ -65,7 +68,7 @@ function Portada({ yo }) {
   const mias = [...(yo?.jornadas || []), ...(hayServidor ? [] : misJornadas())]; const dentro = yo || !hayServidor; const [cod, setCod] = useState('');
   const abrir = (e) => { e.preventDefault(); const c = (cod.match(/#\/j\/([a-z0-9]+)/i)?.[1] || cod).trim().toLowerCase(); if (/^[a-z0-9]{6,20}$/.test(c)) ir('j/' + c); else aviso('Ese enlace no parece de una jornada.', true); };
   return html`<main class="portada">
-    ${yo && html`<a class="mi-cuenta" href="#/cuenta" aria-label="Tu cuenta">${yo.nombre}</a>`}
+    ${yo && html`<a class="mi-cuenta" href="#/cuenta" aria-label="Tu cuenta">${yo.avatar && html`<${Mochuelin} de=${yo.avatar}/>`}<span>${yo.nombre}</span></a>`}
     <div class="escena"><${Mochuelin} animo="feliz" clase="grande" alt="Mochuelín, un mochuelo con gorro de cocinero"/>
       <span class="nota n1" aria-hidden="true">♪</span><span class="nota n2" aria-hidden="true">♫</span><span class="nota n3" aria-hidden="true">♪</span></div>
     <h1>Mochuelín</h1>
@@ -74,7 +77,7 @@ function Portada({ yo }) {
     ${yo && html`<form class="codigo" onSubmit=${abrir}><input aria-label="Enlace o código de invitación" placeholder="Pega tu invitación" value=${cod} onInput=${(e) => setCod(e.target.value)}/><button class="boton claro">Entrar</button></form>`}
     ${!hayServidor && html`<p class="flojo">Versión de prueba: tus invitados son de mentira y todo se queda en este móvil.</p>`}
     ${mias.length > 0 && html`<section class="mias"><h2>Tus jornadas</h2>${mias.map((m) => html`<a class="mia" href=${'#/j/' + m.codigo}>
-      <${Mochuelin} color=${m.anfitrion ? 0 : 1}/><span><b>${m.nombre}</b><small>${[m.fecha && fechaLarga(m.fecha), m.anfitrion ? 'eres anfitrión' : 'invitado', m.codigo.startsWith('prueba') && 'de prueba'].filter(Boolean).join(' · ')}</small></span></a>`)}</section>`}
+      <${Mochuelin} de=${m.anfitrion ? 'chef' : 'camarero'}/><span><b>${m.nombre}</b><small>${[m.fecha && fechaLarga(m.fecha), m.anfitrion ? 'eres anfitrión' : 'invitado', m.codigo.startsWith('prueba') && 'de prueba'].filter(Boolean).join(' · ')}</small></span></a>`)}</section>`}
     <p class="legal"><a href="#/privacidad">Privacidad</a> · <a href="#/condiciones">Condiciones</a></p>
   </main>`;
 }
@@ -110,8 +113,8 @@ function Crear() {
       <button class="boton gordo">Siguiente</button></form>`}
     ${paso === 1 && html`<form onSubmit=${(e) => { e.preventDefault(); sumar(); }}><h1>¿Quién se sienta a la mesa?</h1>
       <div class="sumar"><input aria-label="Nombre del comensal" maxlength="30" placeholder="Nombre" value=${n} onInput=${(e) => setN(e.target.value)}/><button class="boton">Añadir</button></div>
-      <ul class="buhos"><li><${Mochuelin}/><span>${d.anfitrion}</span><small>anfitrión</small></li>
-        ${d.comensales.map((c, i) => html`<li key=${c} class="entra"><${Mochuelin} color=${(i + 1) % 8}/><span>${c}</span><button type="button" class="quitar" aria-label=${'Quitar a ' + c} onClick=${() => set({ comensales: d.comensales.filter((x) => x !== c) })}>✕</button></li>`)}</ul>
+      <ul class="buhos"><li><${Mochuelin} de=${cuenta.miCuenta()?.avatar}/><span>${d.anfitrion}</span><small>anfitrión</small></li>
+        ${d.comensales.map((c, i) => html`<li key=${c} class="entra"><${Mochuelin} de=${'~' + c}/><span>${c}</span><button type="button" class="quitar" aria-label=${'Quitar a ' + c} onClick=${() => set({ comensales: d.comensales.filter((x) => x !== c) })}>✕</button></li>`)}</ul>
       <p class="flojo">Si falta alguien, podrá apuntarse solo desde la invitación.</p>
       <button type="button" class="boton gordo" onClick=${() => sumar() && sigue()}>Siguiente</button></form>`}
     ${paso === 2 && html`<div><h1>Las reglas de la casa</h1><${Reglas} d=${d} set=${set}/><${Boton} clase="gordo" hacer=${crear}>Poner la mesa<//></div>`}
@@ -128,7 +131,7 @@ function Invitacion({ j, entrar }) {
     <p class="cuando">${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`].filter(Boolean).join(' · ')}</p>
     ${!yo ? html`<${Acceso} titulo="Entra para sentarte" nota="Crea tu cuenta y elige tu sitio en la mesa."/>` : html`<h2>¿Quién eres?</h2>
     <ul class="buhos elegir">${j.comensales.map((c) => html`<li key=${c.id}><button disabled=${c.vinculado} class=${quien?.id === c.id ? 'on' : ''} onClick=${() => { setQuien(c); setNuevo(null); }}>
-      <${Mochuelin} color=${c.color} extra=${c.anfitrion ? 0 : undefined} animo=${quien?.id === c.id ? 'feliz' : c.vinculado ? 'dormido' : 'normal'}/><span>${c.nombre}</span>${c.vinculado && html`<small>ya está dentro</small>`}</button></li>`)}
+      <${Mochuelin} de=${cara(c)} animo=${quien?.id === c.id ? 'feliz' : c.vinculado ? 'dormido' : 'normal'}/><span>${c.nombre}</span>${c.vinculado && html`<small>ya está dentro</small>`}</button></li>`)}
       <li><button class=${nuevo !== null ? 'on' : ''} onClick=${() => { setNuevo(yo?.nombre || ''); setQuien(null); }}><b class="mas" aria-hidden="true">+</b><span>No estoy</span></button></li></ul>
     ${nuevo !== null && html`<${Campo} titulo="¿Cómo te llamas?"><input maxlength="30" ref=${(n) => n && !n.dataset.f && (n.dataset.f = 1, n.focus())} value=${nuevo} onInput=${(e) => setNuevo(e.target.value)}/><//>`}
     ${(quien || nuevo !== null) && html`<div class="pie"><${Boton} clase="gordo" disabled=${!quien && !nuevo.trim()} hacer=${() => ok(quien?.id ?? null, quien ? null : nuevo)}>${quien ? `Soy ${quien.nombre}` : 'Sentarme a la mesa'}<//></div>`}
@@ -209,12 +212,12 @@ function Invitar({ j, cerrar }) {
 }
 function Mesa({ j, yo, accion, invitar }) {
   const [n, setN] = useState(''); const [ab, setAb] = useState(null); const c = ab && j.comensales.find((x) => x.id === ab);
-  return html`<section><h2>La mesa</h2><ul class="buhos">${j.comensales.map((x) => { const cuerpo = html`<${Mochuelin} color=${x.color} extra=${x.anfitrion ? 0 : undefined} animo=${!x.vinculado ? 'dormido' : x.platos ? 'feliz' : 'normal'}/><span>${x.nombre}</span>
-      <small>${x.id === yo.id ? 'eres tú' : !x.vinculado ? 'aún no ha entrado' : x.platos ? 'trae ' + plural(x.platos, 'plato', 'platos') : 'pensando plato'}</small>`;
+  return html`<section><h2>La mesa</h2><ul class="buhos">${j.comensales.map((x) => { const cuerpo = html`<${Mochuelin} de=${cara(x)} animo=${!x.vinculado ? 'dormido' : x.platos ? 'feliz' : 'normal'}/><span>${x.nombre}</span>
+      <small>${x.anfitrion && 'anfitrión, '}${x.id === yo.id ? 'eres tú' : !x.vinculado ? 'aún no ha entrado' : x.platos ? 'trae ' + plural(x.platos, 'plato', 'platos') : 'pensando plato'}</small>`;
       return html`<li key=${x.id}>${yo.anfitrion && !x.anfitrion ? html`<button onClick=${() => setAb(x.id)}>${cuerpo}</button>` : cuerpo}</li>`; })}</ul>
     <button class="boton gordo" onClick=${invitar}>Invitar</button>
     ${yo.anfitrion && html`<form class="sumar" onSubmit=${(e) => { e.preventDefault(); intenta(async () => (await accion('comensal_nuevo', { nombre: n })) && setN('')); }}><input aria-label="Añadir comensal" required maxlength="30" placeholder="Añadir a alguien" value=${n} onInput=${(e) => setN(e.target.value)}/><button class="boton claro">Añadir</button></form>`}
-    ${c && html`<${Hoja} titulo=${c.nombre} cerrar=${() => setAb(null)}><div class="centro"><${Mochuelin} color=${c.color} clase="guia"/></div>
+    ${c && html`<${Hoja} titulo=${c.nombre} cerrar=${() => setAb(null)}><div class="centro"><${Mochuelin} de=${cara(c)} clase="guia"/></div>
       ${c.vinculado && html`<p>Si alguien ha cogido este nombre por error, libéralo para que lo elija otra persona. Sus platos se quedan.</p><${Boton} clase="gordo" hacer=${async () => { if (await accion('comensal_liberar', { id: c.id })) setAb(null); }}>Liberar su nombre<//>`}
       ${j.estado === 'abierta' && html`<${Boton} clase="texto" hacer=${async () => { if (await pregunta(`¿Quitar a ${c.nombre}? También se borra lo que haya apuntado.`) && await accion('comensal_quitar', { id: c.id })) setAb(null); }}>Quitar de la mesa<//>`}<//>`}</section>`;
 }
@@ -223,7 +226,7 @@ function Despensa({ j, yo, accion }) {
   return html`<section><h2>La despensa</h2><p class="flojo">Bebida, hielo, picoteo… Suma a la mesa, pero no entra en el concurso.</p>
     ${j.estado !== 'terminada' && html`<form class="sumar" onSubmit=${(e) => { e.preventDefault(); intenta(async () => (await accion('aporte_nuevo', { texto: t })) && setT('')); }}><input aria-label="Qué traes" required maxlength="80" placeholder="6 cervezas" value=${t} onInput=${(e) => setT(e.target.value)}/><button class="boton">Traigo esto</button></form>`}
     ${!j.aportes.length && html`<div class="vacio"><${Mochuelin} animo="dormido"/><p>La despensa está vacía.</p></div>`}
-    <ul class="aportes">${j.aportes.map((a) => { const c = j.comensales.find((x) => x.id === a.comensal); return html`<li key=${a.id} class="entra"><i style=${`background:${PLUMAS[c.color][0]}`}>${c.nombre[0].toUpperCase()}</i><span><b>${a.texto}</b><small>${c.nombre}</small></span>
+    <ul class="aportes">${j.aportes.map((a) => { const c = j.comensales.find((x) => x.id === a.comensal); return html`<li key=${a.id} class="entra"><i style=${`background:${PLUMAS[avatar(cara(c)).pluma][0]}`}>${c.nombre[0].toUpperCase()}</i><span><b>${a.texto}</b><small>${c.nombre}</small></span>
       ${(c.id === yo.id || yo.anfitrion) && j.estado !== 'terminada' && html`<button class="quitar" aria-label=${'Quitar ' + a.texto} onClick=${() => intenta(() => accion('aporte_borrar', { id: a.id }))}>✕</button>`}</li>`; })}</ul></section>`;
 }
 function Ajustes({ j, accion, cerrar }) {
@@ -248,7 +251,7 @@ function Carta({ j, yo, accion }) {
   return html`<section class="carta"><h2>La carta</h2>
     <button class="carta-ver" onClick=${() => setVer(true)} aria-label="Ver la carta en grande"><${Lienzo} j=${uno} id=${j.plantilla} formato=${j.formato} escala=${0.6}/></button>
     ${yo.anfitrion && html`<div class="formatos" role="group" aria-label="Formato">${Object.entries(FORMATOS).map(([k, [t]]) => html`<button aria-pressed=${j.formato === k} class=${j.formato === k ? 'on' : ''} onClick=${() => intenta(() => accion('carta', { formato: k }))}>${t}</button>`)}</div>
-      <div class="plantillas" role="group" aria-label="Plantillas">${PLANTILLAS.map((t) => html`<button key=${t.id} aria-pressed=${j.plantilla === t.id} class=${j.plantilla === t.id ? 'on' : ''} onClick=${() => intenta(() => accion('carta', { plantilla: t.id }))}><${Lienzo} j=${uno} id=${t.id} formato="a4" escala=${0.2}/><span>${t.nombre}</span></button>`)}</div>`}
+      ${[['A todo color', (t) => !t.bn], ['Para impresora en blanco y negro', (t) => t.bn]].map(([g, si]) => html`<h3>${g}</h3><div class="plantillas" role="group" aria-label=${'Plantillas: ' + g}>${PLANTILLAS.filter(si).map((t) => html`<button key=${t.id} aria-pressed=${j.plantilla === t.id} class=${j.plantilla === t.id ? 'on' : ''} onClick=${() => intenta(() => accion('carta', { plantilla: t.id }))}><${Lienzo} j=${uno} id=${t.id} formato="a4" escala=${0.2}/><span>${t.nombre}</span></button>`)}</div>`)}`}
     <div class="fila"><${Boton} hacer=${async () => entregar(await pdf(j, j.plantilla, j.formato), nombre + '.pdf')}>Descargar PDF<//><${Boton} clase="claro" hacer=${async () => entregar(await imagen(j, j.plantilla, j.formato), nombre + '.png')}>Como imagen<//></div>
     ${ver && html`<${Hoja} titulo=${j.nombre} clase="ancha" cerrar=${() => setVer(false)}><${Lienzo} j=${uno} id=${j.plantilla} formato=${j.formato} escala=${1}/><//>`}</section>`;
 }
@@ -328,7 +331,7 @@ function Final({ j, yo, accion }) {
   const gana = cl.filter((p) => p.puesto === 1);
   if (!j.votaciones || !cl.length) return html`<main class="final"><${Mochuelin} animo="feliz" clase="grande"/><h1>¡Qué noche!</h1><p>${plural(j.platos.length, 'plato', 'platos')} y ninguna sobra. Gracias por venir.</p><${Carta} j=${j} yo=${yo} accion=${accion}/><${Musica} j=${j}/></main>`;
   return html`<main class="final"><${Confeti}/><h1>Las estrellas Mochuelín</h1>
-    <div class="podio">${orden.map((p, k) => p ? html`<div key=${p.id} class=${`cajon c${[2, 1, 3][k]}`}><div class="sube"><div class="gana">${p.autor ? html`<${Mochuelin} color=${autorDe(j, p).color} extra=${autorDe(j, p).anfitrion ? 0 : undefined} animo="feliz"/>` : html`<${Disco} p=${{ ...p, cancion: null }} codigo=${j.codigo}/>`}</div><b>${nom(p)}</b><small>${p.titulo}</small></div><div class="bloque"><strong>${p.puesto}º</strong></div></div>` : html`<div class="cajon"></div>`)}</div>
+    <div class="podio">${orden.map((p, k) => p ? html`<div key=${p.id} class=${`cajon c${[2, 1, 3][k]}`}><div class="sube"><div class="gana">${p.autor ? html`<${Mochuelin} de=${cara(autorDe(j, p))} animo="feliz"/>` : html`<${Disco} p=${{ ...p, cancion: null }} codigo=${j.codigo}/>`}</div><b>${nom(p)}</b><small>${p.titulo}</small></div><div class="bloque"><strong>${p.puesto}º</strong></div></div>` : html`<div class="cajon"></div>`)}</div>
     <p class="veredicto">${gana.length > 1 ? html`Empate en lo más alto: <b>${y(gana.map((p) => p.titulo))}</b>` : html`Gana <b>${gana[0].titulo}</b>, de ${nom(gana[0])}`}</p>
     <section class="tabla"><h2>Todos los platos</h2><ol>${cl.map((p) => html`<li><span class="puesto">${p.puesto}</span><div><b>${p.titulo}</b><small>${nom(p)}</small><${Estrellas} n=${p.media}/> <em>${String(p.media).replace('.', ',')}</em>
       ${p.votos && html`<p class="votos">${p.votos.map((v) => `${j.comensales.find((c) => c.id === v.c)?.nombre} ${v.e}`).join(' · ')}</p>`}</div></li>`)}</ol></section>

@@ -1,7 +1,8 @@
 // Pantallas de la cuenta: entrar, instalar, notificaciones, mi cuenta y administración.
 import { html, useState, useEffect } from '../vendor/preact-htm.js';
 import { guarda } from './api.js';
-import { Mochuelin } from './mochuelin.js';
+import { Mochuelin, PLUMAS } from './mochuelin.js';
+import { CATEGORIAS, avatar, alAzar } from './avatares.js';
 import * as cuenta from './cuenta.js';
 import { Boton, Hoja, Campo, Opciones, aviso, intenta, pregunta, ir, plural } from './piezas.js';
 
@@ -109,12 +110,26 @@ export function Empujones({ callado }) {
     ${hoja === 'app' && html`<${Instalar} cerrar=${cerrar}/>`}${hoja === 'avisos' && html`<${PedirAvisos} cerrar=${cerrar}/>`}`;
 }
 
+// ══════════ AVATAR ══════════
+function ElegirAvatar({ yo, cerrar }) {
+  const ini = avatar(yo.avatar); const [k, setK] = useState(ini.clave); const [pl, setPl] = useState(ini.pluma); const [cat, setCat] = useState(CATEGORIAS.find((c) => c[2].some((x) => x[0] === ini.clave))[0]);
+  const [, , lista] = CATEGORIAS.find((c) => c[0] === cat); const azar = () => { const a = avatar(alAzar()); setK(a.clave); setPl(a.pluma); setCat(CATEGORIAS.find((c) => c[2].some((x) => x[0] === a.clave))[0]); };
+  return html`<${Hoja} titulo="Elige tu mochuelín" clase="armario" cerrar=${cerrar}>
+    <div class="probador"><${Mochuelin} de=${`${k}-${pl}`} animo="feliz"/><div><b aria-live="polite">${avatar(k).nombre}</b><button type="button" class="boton chico claro" onClick=${azar}>Al azar</button></div></div>
+    <div class="plumas" role="group" aria-label="Color de las plumas">${PLUMAS.map(([a], i) => html`<button type="button" aria-label=${'Plumas ' + COLORES[i]} aria-pressed=${i === pl} class=${i === pl ? 'on' : ''} style=${`background:${a}`} onClick=${() => setPl(i)}></button>`)}</div>
+    <div class="cats" role="group" aria-label="Categorías">${CATEGORIAS.map(([id, n]) => html`<button type="button" key=${id} aria-pressed=${id === cat} class=${id === cat ? 'on' : ''} onClick=${() => setCat(id)}>${n}</button>`)}</div>
+    <div class="percha" key=${cat}>${lista.map(([id, n, , p]) => html`<button type="button" key=${id} aria-pressed=${id === k} class=${id === k ? 'on' : ''} onClick=${() => { setK(id); if (id !== k) setPl(p); }}><${Mochuelin} de=${id === k ? `${id}-${pl}` : id}/><span>${n}</span></button>`)}</div>
+    <div class="pie"><${Boton} clase="gordo" hacer=${async () => { await cuenta.enCuenta('avatar', { avatar: `${k}-${pl}` }); await cuenta.refresca(); aviso('Te queda genial'); cerrar(); }}>Quedarme con este<//></div><//>`;
+}
+const COLORES = ['castañas', 'verde azulado', 'rosas', 'azules', 'doradas', 'moradas', 'verdes', 'rojas', 'grises', 'marrones', 'coral', 'ciruela'];
+
 // ══════════ MI CUENTA ══════════
 const Volver = () => html`<button class="atras" onClick=${() => ir('')}>← Inicio</button>`;
 export function MiCuenta({ yo }) {
   const [n, setN] = useState(yo.nombre); const [hoja, setHoja] = useState(null); const e = cuenta.estadoAvisos();
   const probar = async () => { const r = await cuenta.funcion('prueba', { sesion: guarda.lee('ses') }); aviso(r.enviados ? 'Enviado. Debería llegarte ahora.' : 'No hay ningún móvil con avisos. Actívalos otra vez.', !r.enviados); };
   return html`<main class="cuenta"><${Volver}/><h1>Tu cuenta</h1><p class="flojo">${yo.email}</p>
+    ${yo.avatar && html`<section class="yo-mochuelo"><${Mochuelin} de=${yo.avatar} animo="feliz"/><div><h2>Tu mochuelín</h2><p>Te acompaña en todas las jornadas.</p><button class="boton" onClick=${() => setHoja('avatar')}>Cambiarlo</button></div></section>`}
     <form class="sumar" onSubmit=${(ev) => { ev.preventDefault(); intenta(async () => { await cuenta.enCuenta('nombre', { nombre: n }); await cuenta.refresca(); aviso('Guardado'); }); }}><input aria-label="Tu nombre" required maxlength="30" value=${n} onInput=${(ev) => setN(ev.target.value)}/><button class="boton claro">Guardar</button></form>
     <section><h2>Avisos</h2>${e === 'si' ? html`<p>Activados en este móvil.</p><${Boton} clase="claro" hacer=${probar}>Enviarme uno de prueba<//>`
       : e === 'falta' ? html`<p>Te aviso antes de cada jornada y si falta tu plato.</p><${Boton} hacer=${async () => { await encender(); setHoja(null); }}>Activar avisos<//>`
@@ -123,7 +138,7 @@ export function MiCuenta({ yo }) {
     ${yo.admin && html`<button class="boton noche" onClick=${() => ir('admin')}>Administración</button>`}
     <${Boton} clase="texto" hacer=${async () => { await cuenta.sal(); ir(''); }}>Cerrar sesión<//>
     <${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Borrar tu cuenta? Se borran también las jornadas que has montado, para todos, y tus platos y votos en las demás. No se puede recuperar.', 'Borrar mi cuenta')) { await cuenta.borraCuenta(); aviso('Cuenta borrada'); ir(''); } }}>Borrar mi cuenta<//>
-    ${hoja === 'app' && html`<${Instalar} cerrar=${() => setHoja(null)}/>`}</main>`;
+    ${hoja === 'app' && html`<${Instalar} cerrar=${() => setHoja(null)}/>`}${hoja === 'avatar' && html`<${ElegirAvatar} yo=${yo} cerrar=${() => setHoja(null)}/>`}</main>`;
 }
 
 // ══════════ ADMINISTRACIÓN ══════════

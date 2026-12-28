@@ -73,3 +73,10 @@ const k3 = await srv('jg_srv_codigo', { correo: yo.email, ip: '1', tipo: 'clave'
 const dos = await f('jg_crear', { sesion: inv1.token, datos: { nombre: 'De Leo', anfitrion: 'Leo', fecha: '2030-01-01T20:00:00Z' } }); await f('jg_accion', { codigo: j1.c, token: inv1.token, accion: 'plato_guardar', datos: P('Gazpacho') });
 await f('jg_cuenta', { sesion: inv1.token, accion: 'borrar' }); await no(f('jg_ver', { codigo: dos.codigo }), /No encontramos/);
 v = await f('jg_ver', { codigo: j1.c, token: j1.h.token }); assert.ok(!v.platos.length && !v.comensales.some((x) => x.nombre === 'Leo')); assert.equal(await f('jg_yo', { sesion: inv1.token }), null); await j1.A('borrar'); ok('borrar la cuenta borra sus datos');
+{
+  const v = `ava.${marca}@prueba.es`; const s = (await srv('jg_srv_google', { correo: v, nombre: 'Ava' })).sesion; const uno = (await f('jg_yo', { sesion: s })).avatar; assert.match(uno, /^~[0-9a-f]{10}$/);
+  const j = await f('jg_crear', { datos: { nombre: 'Avatares', anfitrion: 'Ava', comensales: ['Teo'], fecha: new Date(Date.now() + 9e8).toISOString() }, sesion: s }); const [a, t] = j.jornada.comensales; assert.equal(a.avatar, uno); assert.match(t.avatar, /^~/); assert.notEqual(t.avatar, uno);
+  await no(f('jg_cuenta', { sesion: s, accion: 'avatar', datos: { avatar: '<b>-1' } }), /mochuelín/); await f('jg_cuenta', { sesion: s, accion: 'avatar', datos: { avatar: 'rockero-3' } });
+  const b = await f('jg_ver', { codigo: j.codigo, token: s, rev: j.jornada.rev }); assert.equal(b.comensales[0].avatar, 'rockero-3'); assert.equal((await f('jg_ver', { codigo: j.codigo })).comensales[0].avatar, 'rockero-3'); assert.equal((await f('jg_yo', { sesion: s })).avatar, 'rockero-3');
+  const dos = (await srv('jg_srv_google', { correo: 'b' + v, nombre: 'Teo' })).sesion; await f('jg_cuenta', { sesion: dos, accion: 'avatar', datos: { avatar: 'cisne-9' } }); const e = await f('jg_entrar', { codigo: j.codigo, comensal: t.id, nombre: null, sesion: dos }); assert.equal(e.jornada.comensales.find((x) => x.id === t.id).avatar, 'cisne-9'); ok('el avatar del perfil sustituye al del azar en todas las mesas');
+}
