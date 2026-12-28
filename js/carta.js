@@ -190,9 +190,11 @@ export async function dibujar(j, idPlantilla, formato, escala = 1) {
   return pag.map((b) => { const c = document.createElement('canvas'); c.width = Math.round(W * escala); c.height = Math.round(H * escala); const x = c.getContext('2d'); x.scale(escala, escala); T.fondo(x, W, H); pintar(x, T, W, H, b, s); return c; });
 }
 
-const aBlob = (c, t, q) => new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('No he podido dibujar la carta.'))), t, q));
-export async function pdf(j, idPlantilla, formato) {
-  const lienzos = await dibujar(j, idPlantilla, formato, 2); const [, , , pw, ph] = FORMATOS[formato];
+export const aBlob = (c, t, q) => new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('No he podido dibujar la carta.'))), t, q));
+export async function pdf(j, idPlantilla, formato) { return aPdf(await dibujar(j, idPlantilla, formato, 2), formato); }
+/** Mete cada lienzo en una página. */
+export async function aPdf(lienzos, formato = 'a4') {
+  const [, , , pw, ph] = FORMATOS[formato];
   const enc = new TextEncoder(); const partes = []; const pos = []; let n = 0;
   const mete = (x) => { const b = typeof x === 'string' ? enc.encode(x) : x; partes.push(b); n += b.length; };
   const obj = (i, x) => { pos[i] = n; mete(`${i} 0 obj\n`); x(); mete('\nendobj\n'); };

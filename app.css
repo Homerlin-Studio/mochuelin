@@ -211,3 +211,9 @@ dialog.pregunta[open]{display:grid;gap:14px}.pregunta p{font-weight:700;font-siz
 .comida .dibujo{width:88%;line-height:0}.dibujo svg{width:100%;height:auto;display:block}
 .sin-foto{display:grid;grid-template-columns:76px 1fr auto;gap:14px;align-items:center;margin-top:14px}.sin-foto .plato{--t:76px;position:relative;inset:auto;width:var(--t);height:var(--t)}.sin-foto p{line-height:1.3}
 .dibujos{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:8px;margin-top:10px}.dibujos button{border:3px solid transparent;border-radius:20px;background:#fff;color:var(--tinta);padding:8px 4px;display:grid;gap:4px;justify-items:center;align-content:start}.dibujos .dibujo{width:54px}.dibujos small{font-size:.78rem;line-height:1.15;font-weight:700}.dibujos .on{border-color:var(--tomate)}
+
+/* Recuerdo */
+.recuerdo{display:grid;gap:18px;justify-items:center;text-align:center}.recuerdo>.boton.gordo{width:100%}.lamina{width:100%;max-width:560px;height:auto;display:block;border-radius:10px;box-shadow:0 10px 30px rgba(42,21,51,.28)}
+.cine canvas{display:block;width:auto;max-width:100%;height:auto;max-height:52dvh;margin:0 auto;border-radius:22px}.cine .hoja-dentro{gap:14px}.cine .centro{text-align:center}.cine .reproductor{width:100%;max-width:420px;margin:0 auto}.cine .fila{gap:10px}
+.cine select{width:100%;min-height:52px;border:3px solid var(--tinta);border-radius:18px;background:#fff;color:var(--tinta);font:inherit;font-weight:700;padding:0 14px}
+.grabando{display:grid;gap:10px;justify-items:center;text-align:center}.grabando progress{width:100%;height:16px;accent-color:var(--tomate)}

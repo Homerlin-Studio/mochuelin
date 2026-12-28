@@ -9,6 +9,7 @@ import { avatar } from './avatares.js';
 import { CATEGORIAS, adivinar, ordenar, clasificar } from './orden.js';
 import { DIBUJOS, dibujoDe, dibujoDelPlato, partes, svg } from './dibujos.js';
 import { PLANTILLAS, FORMATOS, plantilla, dibujar, pdf, imagen } from './carta.js';
+import { entregar, Reproductor, Recuerdo } from './resumen.js';
 import * as musica from './musica.js';
 import { sugiere, enTexto } from './direccion.js';
 
@@ -41,13 +42,6 @@ async function compartir(texto, url, titulo, ok = 'Copiado. Pégalo en el grupo.
 }
 async function copiar(t, ok = 'Copiado') {
   try { await navigator.clipboard.writeText(t); aviso(ok); } catch { aviso('No he podido copiar. Mantén pulsado el texto para copiarlo.', true); }
-}
-async function entregar(blob, nombre) {
-  const d = globalThis.claude?.use && await claude.use('downloads'); // versión de prueba dentro de Claude
-  if (d) { try { await d.save({ filename: nombre, data: blob }); } catch { aviso('Descarga cancelada'); } return; }
-  const f = new File([blob], nombre, { type: blob.type });
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
 const Dibujo = ({ id }) => html`<span class="dibujo" dangerouslySetInnerHTML=${{ __html: svg(id) }}></span>`;
@@ -303,11 +297,6 @@ function Preparando({ j, yo, accion }) {
     ${ed && html`<${EditarPlato} j=${j} plato=${ed.id ? ed : null} cerrar=${() => setEd(null)} accion=${accion}/>`}${inv && html`<${Invitar} j=${j} cerrar=${() => setInv(false)}/>`}</main>`;
 }
 
-function Reproductor({ ids, estado }) {
-  const caja = useRef(); const [mal, setMal] = useState(null); const k = ids.join();
-  useEffect(() => { setMal(null); estado?.(false); return musica.reproductor(caja.current, ids, { fallo: setMal, estado }); }, [k]);
-  return html`<div class="reproductor"><div class="pantalla" ref=${caja} hidden=${!!mal}></div>${mal && html`<p>${mal}</p><a class="boton chico claro" href=${musica.enlace({ yt: ids[0] })} target="_blank" rel="noopener">Abrir en YouTube</a>`}</div>`;
-}
 function Directo({ j, yo, accion }) {
   const [suena, setSuena] = useState(false);
   const i = j.platos.findIndex((p) => p.id === j.plato_actual); const p = j.platos[i]; const sig = j.platos[i + 1];
@@ -389,6 +378,7 @@ function App() {
   return html`${r === 'privacidad' ? html`<${Privacidad}/>`
     : r === 'condiciones' ? html`<${Condiciones}/>`
     : r === 'j' && c ? html`<${Jornada} key=${c + (demo ? '' : yo?.email)} codigo=${c.toLowerCase()}/>`
+    : r === 'ejemplo' ? html`<${Ejemplo}/>`
     : r === 'nueva' ? (falta ? pideCuenta : html`<${Crear}/>`)
     : r === 'cuenta' ? (falta ? pideCuenta : html`<${MiCuenta} yo=${yo}/>`)
     : r === 'admin' && yo?.admin ? html`<${Admin}/>`
@@ -426,6 +416,11 @@ function Condiciones() {
     <p>Lee también cómo tratamos tus datos en <a href="#/privacidad">Privacidad</a>.</p><p class="flojo">Última actualización: 28 de diciembre de 2026.</p></main>`;
 }
 // Enlaces personales de antes de las cuentas: el sitio pasa a la cuenta de quien lo abre.
+// Recuerdo de una jornada inventada, para enseñar cómo queda
+function Ejemplo() {
+  const [d, setD] = useState(null); useEffect(() => { intenta(async () => { const x = await import('./ejemplo.js'); setD({ j: x.EJEMPLO, foto: await x.fotoDeEjemplo() }); }); }, []);
+  return html`<${Barra}/><main class="final"><p class="flojo">Recuerdo de ejemplo, con una jornada inventada</p>${d && html`<${Recuerdo} j=${d.j} foto=${d.foto} titulo=${d.j.nombre}/>`}</main>`;
+}
 function Llave({ codigo, token }) {
   useEffect(() => { recordar(codigo, token, { comensales: [] }); (async () => { if (sesion()) await cuenta.enCuenta('vincular', { codigo, token }).then(() => olvidar(codigo)); })().catch(() => {}).then(() => location.replace('#/j/' + codigo)); }, []);
   return html`<${Barra}/><main class="nada"><${Mochuelin} clase="grande"/><p>Abriendo…</p></main>`;
