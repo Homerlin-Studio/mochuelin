@@ -230,6 +230,9 @@ function Mesa({ j, yo, accion, invitar }) {
       <small>${x.anfitrion && 'anfitrión, '}${x.id === yo.id ? 'eres tú' : !x.vinculado ? 'aún no ha entrado' : x.platos ? 'trae ' + plural(x.platos, 'plato', 'platos') : 'pensando plato'}</small>`;
       return html`<li key=${x.id}>${yo.anfitrion && !x.anfitrion ? html`<button onClick=${() => setAb(x.id)}>${cuerpo}</button>` : cuerpo}</li>`; })}</ul>
     <button class="boton gordo" onClick=${invitar}>Invitar</button>
+    ${!yo.anfitrion && j.avisos && ['abierta', 'cerrada'].includes(j.estado) && html`<${Boton} clase="texto" hacer=${async () => {
+      const motivo = await pregunta(`¿Causar baja? Dejas la mesa${yo.platos ? ' y se eliminan tus platos y canciones' : ''}. El motivo lo verán todos.`, 'Causar baja', 'Motivo, por ejemplo: me toca trabajar'); if (!motivo) return;
+      await accion('baja', { motivo }); olvidar(j.codigo); cuenta.refresca().catch(() => {}); aviso('Te has dado de baja. ¡Te echaremos de menos!'); ir(''); }}>No puedo ir: causar baja<//>`}
     ${yo.anfitrion && html`<form class="sumar" onSubmit=${(e) => { e.preventDefault(); intenta(async () => (await accion('comensal_nuevo', { nombre: n })) && setN('')); }}><input aria-label="Añadir comensal" required maxlength="30" placeholder="Añadir a alguien" value=${n} onInput=${(e) => setN(e.target.value)}/><button class="boton claro">Añadir</button></form>`}
     ${c && html`<${Hoja} titulo=${c.nombre} cerrar=${() => setAb(null)}><div class="centro"><${Mochuelin} de=${cara(c)} clase="guia"/></div>
       ${c.vinculado && html`<p>Si alguien ha cogido este nombre por error, libéralo para que lo elija otra persona. Sus platos se quedan.</p><${Boton} clase="gordo" hacer=${async () => { if (await accion('comensal_liberar', { id: c.id })) setAb(null); }}>Liberar su nombre<//>`}
@@ -284,9 +287,7 @@ function Musica({ j }) {
 // ══════════ FASES ══════════
 function Preparando({ j, yo, accion, seccion }) {
   const [tab, setTab] = useState(SECCIONES.includes(seccion) ? seccion : 'menu');
-  // Un aviso puede pedir una sección. Se quita luego de la dirección para que el siguiente aviso vuelva a funcionar.
-  // Las ventanas donde se está escribiendo no se cierran, para no perder el plato a medias
-  useEffect(() => { if (!SECCIONES.includes(seccion)) return; document.querySelectorAll('dialog[open]:not(:has(input, textarea)) .cerrar').forEach((b) => b.click()); setTab(seccion); scrollTo(0, 0); history.replaceState(null, '', '#/j/' + j.codigo); dispatchEvent(new HashChangeEvent('hashchange', { oldURL: location.href, newURL: location.href })); }, [seccion]);
+  useEffect(() => { if (!SECCIONES.includes(seccion)) return; atiende(j.codigo); setTab(seccion); scrollTo(0, 0); }, [seccion]);
   const [ed, setEd] = useState(null); const [inv, setInv] = useState(() => { const r = guarda.lee('recien') === j.codigo && !esDemo(j.codigo); if (r) guarda.pon('recien', null); return r; });
   const mios = j.platos.filter((p) => p.mio); const cerrada = j.estado === 'cerrada'; const han = j.comensales.filter((c) => c.platos).length; const faltan = j.comensales.filter((c) => !c.platos);
   const pend = yo.anfitrion ? j.platos.filter((p) => p.peticion_estado === 'pendiente').length : 0;
@@ -421,8 +422,25 @@ function Final({ j, yo, accion, recuerdo }) {
 
 // ══════════ JORNADA ══════════
 const SECCIONES = ['menu', 'mesa', 'despensa'];
+// Un aviso puede pedir una sección o la campanita. Al atenderlo se quita de la dirección para que el siguiente vuelva a funcionar.
+// Las ventanas donde se está escribiendo no se cierran, para no perder el plato a medias
+const atiende = (codigo) => { document.querySelectorAll('dialog[open]:not(:has(input, textarea)) .cerrar').forEach((b) => b.click()); history.replaceState(null, '', '#/j/' + codigo); dispatchEvent(new HashChangeEvent('hashchange', { oldURL: location.href, newURL: location.href })); };
+
+const AVISOS = { entra: ['🦉', 'mesa'], baja: ['👋', 'mesa'], plato: ['🍽️', 'menu'], despensa: ['🍷', 'despensa'], peticion: ['🙋', 'menu'], respuesta: ['💬', 'menu'], recordatorio: ['⏰', 'menu'], recuerdo: ['📸'] };
+const cuando = (f) => { const d = new Date(f), hoy = new Date().setHours(0, 0, 0, 0), dia = new Date(f).setHours(0, 0, 0, 0); return (dia === hoy ? 'Hoy' : Math.round((hoy - dia) / 864e5) === 1 ? 'Ayer' : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })) + ', ' + hora(f); };
+function Campana({ j, abre }) {
+  const n = j.avisos.filter((a) => a.id > j.aviso_visto).length;
+  return html`<button class=${cx('campana', n && 'suena')} aria-label=${n ? `Avisos, ${n} sin leer` : 'Avisos'} onClick=${abre}><svg key=${n} viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2a6 6 0 0 1 6 6c0 5 2 6.600 2 7.300H4c0-.7 2-2.300 2-7.300a6 6 0 0 1 6-6Z"/><path d="M10 20a2.200 2.200 0 0 0 4 0"/></svg>${n > 0 && html`<b class="globo">${n > 9 ? '9+' : n}</b>`}</button>`;
+}
+function ListaAvisos({ j, accion, cerrar }) {
+  const visto = useRef(j.aviso_visto); const ultimo = j.avisos[0]?.id || 0; const prepara = ['abierta', 'cerrada'].includes(j.estado);
+  useEffect(() => { if (ultimo > j.aviso_visto) accion('avisos_vistos', { id: ultimo }).catch(() => {}); }, [ultimo]);
+  return html`<${Hoja} titulo="Avisos" cerrar=${cerrar}>${!j.avisos.length ? html`<div class="vacio"><${Mochuelin} animo="dormido"/><p>Todavía no hay avisos. Aquí verás quién se une, los platos nuevos y todo lo que pase en la mesa.</p></div>`
+    : html`<ul class="avisos-mesa">${j.avisos.map((a) => { const [e, va] = AVISOS[a.tipo] || ['🔔']; const dentro = html`<i aria-hidden="true">${e}</i><span><b>${a.texto}</b><small>${cuando(a.creado)}</small></span>`;
+      return html`<li key=${a.id} class=${a.id > visto.current ? 'nuevo' : ''}>${va && prepara ? html`<button onClick=${() => { cerrar(); ir(`j/${j.codigo}/${va}`); }}>${dentro}</button>` : html`<div>${dentro}</div>`}</li>`; })}</ul>`}<//>`;
+}
 function Jornada({ codigo, seccion }) {
-  const [j, setJ] = useState(null); const [err, setErr] = useState(null); const [aj, setAj] = useState(false); const rev = useRef(null); const sinRed = useRef(0);
+  const [j, setJ] = useState(null); const [err, setErr] = useState(null); const [aj, setAj] = useState(false); const [av, setAv] = useState(false); const rev = useRef(null); const sinRed = useRef(0);
   // Una respuesta lenta nunca pisa a otra más nueva
   const pon = useCallback((d) => { if (d && !d.borrada && (d.invitacion || rev.current === null || d.rev >= rev.current)) { rev.current = d.invitacion ? null : d.rev; setJ(d); } }, []);
   useEffect(() => {
@@ -438,14 +456,15 @@ function Jornada({ codigo, seccion }) {
   useEffect(() => { document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--fondo').trim()); }, [j?.estado]);
   const accion = useCallback(async (a, d) => { const r = await api(codigo).accion(codigo, llave(codigo), a, d); pon(r); return r; }, [codigo]);
   const recuerdo = useCallback(async (a, d) => { const r = await api(codigo).recuerdo(codigo, llave(codigo), a, d); pon(r); return r; }, [codigo]);
+  const hayAvisos = !!j?.avisos; useEffect(() => { if (seccion === 'avisos' && hayAvisos) { atiende(codigo); setAv(true); } }, [seccion, hayAvisos]);
   if (err) return html`<${Barra}/><main class="nada"><${Mochuelin} animo="dormido" clase="grande"/><h1>${err}</h1><button class="boton" onClick=${() => { olvidar(codigo); cuenta.refresca().catch(() => {}); ir(''); }}>Volver al inicio</button></main>`;
   if (!j) return html`<${Barra}/><main class="nada"><${Mochuelin} animo="normal" clase="grande"/><p>Poniendo la mesa…</p></main>`;
   if (j.invitacion) return html`<${Invitacion} j=${j} entrar=${pon}/>`;
   const yo = j.comensales.find((c) => c.id === j.yo); const Fase = { abierta: Preparando, cerrada: Preparando, directo: Directo, terminada: Final }[j.estado];
   const dias = j.fecha && Math.ceil((new Date(j.fecha).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
   return html`<header class="cabecera"><a href="#/" aria-label="Inicio">←</a><div><b>${j.nombre}</b>${j.estado !== 'directo' && html`<small>${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`, dias > 0 && j.estado !== 'terminada' && (dias === 1 ? '¡mañana!' : `faltan ${dias} días`), dias === 0 && j.fecha && '¡es hoy!'].filter(Boolean).join(' · ')}</small>`}</div>
-    ${yo.anfitrion && html`<button aria-label="Ajustes" onClick=${() => setAj(true)}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>`}</header>${!esDemo(codigo) && html`<${Empujones} callado=${j.estado === 'directo'}/>`}
-    <${Fase} key=${j.estado === 'cerrada' ? 'abierta' : j.estado} j=${j} yo=${yo} accion=${accion} recuerdo=${recuerdo} seccion=${seccion}/>${aj && html`<${Ajustes} j=${j} accion=${accion} cerrar=${() => setAj(false)}/>`}`;
+    ${hayAvisos && html`<${Campana} j=${j} abre=${() => setAv(true)}/>`}${yo.anfitrion && html`<button aria-label="Ajustes" onClick=${() => setAj(true)}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>`}</header>${!esDemo(codigo) && html`<${Empujones} callado=${j.estado === 'directo'}/>`}
+    <${Fase} key=${j.estado === 'cerrada' ? 'abierta' : j.estado} j=${j} yo=${yo} accion=${accion} recuerdo=${recuerdo} seccion=${seccion}/>${aj && html`<${Ajustes} j=${j} accion=${accion} cerrar=${() => setAj(false)}/>`}${av && hayAvisos && html`<${ListaAvisos} j=${j} accion=${accion} cerrar=${() => setAv(false)}/>`}`;
 }
 
 // ══════════ RUTAS ══════════
@@ -478,7 +497,7 @@ function Privacidad() {
     <p>Mochuelín es una aplicación gratuita y sin anuncios propios de Homerlin SL. Para cualquier duda, escribe a través de <a href="https://homerlin.com">homerlin.com</a>.</p>
     <h2>Qué guardamos</h2><p><b>De tu cuenta:</b> tu correo, tu nombre y cuándo entraste por última vez. Si entras con Google, solo recibimos de Google tu correo y tu nombre. La contraseña se guarda cifrada y nadie puede leerla. El correo de confirmación se envía con Resend.</p>
     <p><b>De cada jornada:</b> nombres, platos, fotos, la foto recuerdo, canciones, aportaciones, votos y la dirección, si el anfitrión la pone. Lo ven las personas de esa mesa. Quien tiene la invitación ve antes de entrar el título, la fecha y los nombres.</p>
-    <p><b>De los avisos:</b> si los activas, el identificador que tu navegador crea para poder enviártelos. Son recordatorios de tus jornadas y, alguna vez, mensajes de Mochuelín. Los apagas cuando quieras en los ajustes del móvil.</p>
+    <p><b>De los avisos:</b> si los activas, el identificador que tu navegador crea para poder enviártelos. Son recordatorios de tus jornadas, lo que pasa en ellas y, alguna vez, mensajes de Mochuelín. Los apagas cuando quieras en los ajustes del móvil. Si causas baja en una jornada, el motivo que escribas lo ve toda la mesa.</p>
     <p>Todo está en Supabase, en la Unión Europea. En tu móvil se guarda tu sesión. No usamos cookies de publicidad ni de seguimiento, ni vendemos datos.</p>
     <h2>Borrar tus datos</h2><p>En Tu cuenta puedes borrar la cuenta entera al momento, con las jornadas que has montado y tus platos y votos en las demás. El anfitrión puede borrar una jornada desde Ajustes si aún no ha empezado. Las celebradas las quita cada uno de su lista, y se borran del todo cuando ya no las conserva nadie.</p>
     <h2>Direcciones</h2><p>Cuando el anfitrión escribe la dirección, el texto se envía a CartoCiudad, del Instituto Geográfico Nacional, para sugerir calles. No usamos la ubicación de tu móvil.</p>
