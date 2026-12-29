@@ -4,14 +4,15 @@ import { aviso, intenta, plural, Boton, Hoja } from './piezas.js';
 import { Mochuelin } from './mochuelin.js';
 import { aPdf, aBlob } from './carta.js';
 import * as musica from './musica.js';
+import { apuntar } from './uso.js';
 import { preparar, conSonido, escenas, duracion, pintar, tocar, grabar, seGraba, menuRecuerdo, ANCHO, ALTO } from './recuerdo.js';
 
 export async function entregar(blob, nombre) {
   const d = globalThis.claude?.use && await claude.use('downloads'); // versión de prueba dentro de Claude
-  if (d) { try { await d.save({ filename: nombre, data: blob }); } catch { aviso('Descarga cancelada'); } return; }
+  if (d) { try { await d.save({ filename: nombre, data: blob }); return true; } catch { aviso('Descarga cancelada'); } return false; }
   const f = new File([blob], nombre, { type: blob.type });
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return true; } catch (e) { if (e.name === 'AbortError') return false; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); return true;
 }
 
 export function Reproductor({ ids, estado }) {
@@ -44,7 +45,7 @@ function Resumen({ j, m, nombre, cerrar }) {
     ${cancion && html`<${Reproductor} key=${cual} ids=${[cancion.cancion.yt]} estado=${conYoutube}/>`}
     ${cancion && fase === 'quieto' && html`<p class="centro"><b>Dale al play a la canción y empieza el resumen.</b></p>`}
     ${canciones.length > 1 && cancion && fase !== 'anda' && html`<label class="campo"><span>Canción</span><select value=${cual} onChange=${(x) => { para(); r.t = 0; pinta(2.6); setFase('quieto'); setCual(x.target.value); }}>${canciones.map((p) => html`<option value=${p.id}>${[p.cancion.titulo, p.cancion.artista].filter(Boolean).join(', ') || p.titulo}</option>`)}</select></label>`}
-    ${video && html`<${Boton} clase="gordo" hacer=${() => entregar(video, `${nombre}.${video.type.includes('mp4') ? 'mp4' : 'webm'}`)}>Guardar el vídeo<//>`}
+    ${video && html`<${Boton} clase="gordo" hacer=${async () => { if (await entregar(video, `${nombre}.${video.type.includes('mp4') ? 'mp4' : 'webm'}`)) apuntar('video', j.codigo); }}>Guardar el vídeo<//>`}
     <div class="fila centrada">${fase === 'fin' && html`<button class="boton claro" onClick=${otra}>Verlo otra vez</button>`}${(fase !== 'anda' || cancion) && html`<button class=${'boton ' + (cancion ? 'claro' : fase === 'quieto' ? 'gordo' : 'claro')} hidden=${!cancion && fase === 'fin'} onClick=${conPropia}>${cancion ? 'Verlo con la música de Mochuelín' : 'Empezar'}</button>`}
       ${seGraba() && fase !== 'anda' && !video && html`<${Boton} clase="claro" hacer=${descargar}>Descargar el vídeo<//>`}</div>
     ${seGraba() && fase !== 'anda' && html`<p class="flojo centro">El vídeo tarda ${Math.round(dura)} segundos en prepararse y lleva la música de Mochuelín. YouTube no permite guardar sus canciones.</p>`}`}<//>`;
@@ -55,12 +56,13 @@ export function Recuerdo({ j, foto, titulo = 'El recuerdo de la noche' }) {
   const [m, setM] = useState(null); const [ve, setVe] = useState(false); const [bn, setBn] = useState(false); const [src, setSrc] = useState(null);
   const nombre = 'recuerdo-' + (j.nombre.normalize('NFD').replace(/[^\w ]/g, '').trim().replace(/ +/g, '-').toLowerCase() || 'jornada');
   useEffect(() => { let v = true; intenta(async () => { const x = await preparar(j, foto); if (v) setM(x); }); return () => { v = false; }; }, [j.rev, foto]);
+  useEffect(() => { if (j.fin === 'recuerdo') apuntar('recuerdo', j.codigo); }, [j.fin]);
   useEffect(() => { if (m) setSrc(menuRecuerdo(m, bn, 0.75).toDataURL('image/jpeg', 0.88)); }, [m, bn]);
   return html`<section class="recuerdo"><h2>${titulo}</h2>
     ${!m || !src ? html`<div class="centro"><${Mochuelin} clase="guia"/><p>Pegando los recuerdos…</p></div>` : html`
-    <button class="boton gordo noche" onClick=${() => setVe(true)}>▶ Ver el resumen animado</button>
+    <button class="boton gordo noche" onClick=${() => { setVe(true); apuntar('resumen', j.codigo); }}>▶ Ver el resumen animado</button>
     <img class="lamina" src=${src} alt=${`Menú recuerdo: ${plural(j.platos.length, 'plato', 'platos')}${m.premios.length ? ', premios' : ''}${m.foto ? ' y foto' : ''}`}/>
     <div class="formatos" role="group" aria-label="Color">${[[false, 'A color'], [true, 'Blanco y negro']].map(([v, t]) => html`<button aria-pressed=${bn === v} class=${bn === v ? 'on' : ''} onClick=${() => setBn(v)}>${t}</button>`)}</div>
-    <div class="fila centrada"><${Boton} hacer=${async () => entregar(await aPdf([menuRecuerdo(m, bn, 2)]), nombre + '.pdf')}>Descargar PDF<//><${Boton} clase="claro" hacer=${async () => entregar(await aBlob(menuRecuerdo(m, bn, 1.5), 'image/png'), nombre + '.png')}>Como imagen<//></div>`}
+    <div class="fila centrada"><${Boton} hacer=${async () => { if (await entregar(await aPdf([menuRecuerdo(m, bn, 2)]), nombre + '.pdf')) apuntar('menu_pdf', j.codigo); }}>Descargar PDF<//><${Boton} clase="claro" hacer=${async () => { if (await entregar(await aBlob(menuRecuerdo(m, bn, 1.5), 'image/png'), nombre + '.png')) apuntar('menu_imagen', j.codigo); }}>Como imagen<//></div>`}
     ${ve && html`<${Resumen} j=${j} m=${m} nombre=${nombre} cerrar=${() => setVe(false)}/>`}</section>`;
 }

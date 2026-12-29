@@ -43,5 +43,6 @@ Letras: Google Fonts (licencia OFL y Apache). Bibliotecas: Preact, HTM y qrcode-
 - `supabase/009_avisos_personales.sql`: cada uno ve los avisos desde que se une y puede marcarlos como leídos o eliminarlos (función `jg_avisos`).
 - `supabase/010_alergias.sql`: alergias en el perfil, confirmadas en cada jornada y a la vista de la mesa (función `jg_alergias`). Se borran de la jornada al terminar.
 - `supabase/011_cambio_fecha.sql`: aviso a los comensales si cambia el día o la hora.
+- `supabase/012_estadisticas.sql`: hechos y recuentos de uso, y el resumen para la administración (`jg_uso`, `jg_estadisticas`).
 - `js/recuerdo.js` dibuja el resumen animado y el menú recuerdo; `js/resumen.js` son sus pantallas. `#/ejemplo` enseña uno inventado (`js/ejemplo.js`).
 - El vídeo descargado lleva una melodía propia: las canciones de YouTube no se pueden guardar.

@@ -12,6 +12,8 @@ import { PLANTILLAS, FORMATOS, plantilla, dibujar, pdf, imagen } from './carta.j
 import { entregar, Reproductor, Recuerdo } from './resumen.js';
 import { PREMIOS, medalla, ganados } from './recuerdo.js';
 import { MisAlergias, AlergiasMesa, alergiasEnTexto } from './alergias.js';
+import { Estadisticas } from './estadisticas.js';
+import { apuntar, apuntarVisita } from './uso.js';
 import * as musica from './musica.js';
 import { sugiere, enTexto } from './direccion.js';
 
@@ -224,7 +226,7 @@ function Invitar({ j, cerrar }) {
   const qr = useMemo(() => { const q = qrcode(0, 'M'); q.addData(enlaceInv(j)); q.make(); return q.createSvgTag({ scalable: true, margin: 2 }); }, []);
   return html`<${Hoja} titulo="Invita a la mesa" cerrar=${cerrar}>${esDemo(j.codigo) ? html`<div class="centro"><${Mochuelin} animo="sorpresa" clase="guia"/><p>Esta jornada es de prueba y vive solo en este móvil. Tus amigos de mentira se apuntan solos.</p></div>` : html`
     <p>Mándalo al grupo. Cada uno toca su nombre y ya está dentro.</p><div class="qr" dangerouslySetInnerHTML=${{ __html: qr }}></div>
-    <${Boton} clase="gordo" hacer=${() => compartir(`Te invito a «${j.nombre}». Elige quién eres, apunta tu plato y ponle canción:`, enlaceInv(j), j.nombre)}>Compartir invitación<//>
+    <${Boton} clase="gordo" hacer=${() => { apuntar('invita', j.codigo); return compartir(`Te invito a «${j.nombre}». Elige quién eres, apunta tu plato y ponle canción:`, enlaceInv(j), j.nombre); }}>Compartir invitación<//>
     <${Boton} clase="texto" hacer=${() => copiar(enlaceInv(j), 'Enlace copiado')}>Copiar enlace<//>`}<//>`;
 }
 function Mesa({ j, yo, accion, invitar }) {
@@ -272,13 +274,13 @@ function Carta({ j, yo, accion }) {
     <button class="carta-ver" onClick=${() => setVer(true)} aria-label="Ver la carta en grande"><${Lienzo} j=${uno} id=${j.plantilla} formato=${j.formato} escala=${0.6}/></button>
     ${yo.anfitrion && html`<div class="formatos" role="group" aria-label="Formato">${Object.entries(FORMATOS).map(([k, [t]]) => html`<button aria-pressed=${j.formato === k} class=${j.formato === k ? 'on' : ''} onClick=${() => intenta(() => accion('carta', { formato: k }))}>${t}</button>`)}</div>
       ${[['A todo color', (t) => !t.bn], ['Para impresora en blanco y negro', (t) => t.bn]].map(([g, si]) => html`<h3>${g}</h3><div class="plantillas" role="group" aria-label=${'Plantillas: ' + g}>${PLANTILLAS.filter(si).map((t) => html`<button key=${t.id} aria-pressed=${j.plantilla === t.id} class=${j.plantilla === t.id ? 'on' : ''} onClick=${() => intenta(() => accion('carta', { plantilla: t.id }))}><${Lienzo} j=${uno} id=${t.id} formato="a4" escala=${0.2}/><span>${t.nombre}</span></button>`)}</div>`)}`}
-    <div class="fila"><${Boton} hacer=${async () => entregar(await pdf(j, j.plantilla, j.formato), nombre + '.pdf')}>Descargar PDF<//><${Boton} clase="claro" hacer=${async () => entregar(await imagen(j, j.plantilla, j.formato), nombre + '.png')}>Como imagen<//></div>
+    <div class="fila"><${Boton} hacer=${async () => { if (await entregar(await pdf(j, j.plantilla, j.formato), nombre + '.pdf')) apuntar('carta_pdf', j.codigo); }}>Descargar PDF<//><${Boton} clase="claro" hacer=${async () => { if (await entregar(await imagen(j, j.plantilla, j.formato), nombre + '.png')) apuntar('carta_imagen', j.codigo); }}>Como imagen<//></div>
     ${ver && html`<${Hoja} titulo=${j.nombre} clase="ancha" cerrar=${() => setVer(false)}><${Lienzo} j=${uno} id=${j.plantilla} formato=${j.formato} escala=${1}/><//>`}</section>`;
 }
 // Solo al terminar: antes y durante la cena las canciones son sorpresa y las pone el anfitrión con cada plato
 function Musica({ j }) {
   const con = j.platos.filter((p) => p.cancion); const suenan = con.filter((p) => p.cancion.yt); const [desde, setDesde] = useState(null); const [sola, setSola] = useState(false); const caja = useRef();
-  const pon = (p, una) => { setDesde(p.id); setSola(una); setTimeout(() => caja.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); };
+  const pon = (p, una) => { apuntar('banda_sonora', j.codigo); setDesde(p.id); setSola(una); setTimeout(() => caja.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); };
   if (!con.length) return null; const ids = desde && suenan.slice(suenan.findIndex((p) => p.id === desde)).map((p) => p.cancion.yt);
   return html`<section class="musica"><h2>La banda sonora</h2><p class="flojo">Las canciones de la noche, en el orden del menú.${suenan.length ? ' Toca una para escucharla.' : ''}</p>
     ${desde && html`<div ref=${caja}><${Reproductor} key=${desde + sola} ids=${sola ? ids.slice(0, 1) : ids}/></div>`}
@@ -424,7 +426,7 @@ function Final({ j, yo, accion, recuerdo }) {
     ${sigue}<${Ganadores} j=${j}/>
     <section class="tabla"><h2>Todos los platos</h2><ol>${cl.map((p) => html`<li><span class="puesto">${p.puesto}</span><div><b>${p.titulo}</b><small>${nom(p)}</small><${Estrellas} n=${p.media}/> <em>${String(p.media).replace('.', ',')}</em>
       ${p.votos && html`<p class="votos">${p.votos.map((v) => `${j.comensales.find((c) => c.id === v.c)?.nombre} ${v.e}`).join(' · ')}</p>`}</div></li>`)}</ol></section>
-    <${Boton} clase="gordo" hacer=${() => compartir(`«${j.nombre}» ya tiene podio:\n${podio.map((p) => `${['🥇', '🥈', '🥉'][p.puesto - 1]} ${p.titulo}, de ${nom(p)} (${String(p.media).replace('.', ',')})`).join('\n')}`)}>Presumir del podio<//>
+    <${Boton} clase="gordo" hacer=${() => { apuntar('presume', j.codigo); return compartir(`«${j.nombre}» ya tiene podio:\n${podio.map((p) => `${['🥇', '🥈', '🥉'][p.puesto - 1]} ${p.titulo}, de ${nom(p)} (${String(p.media).replace('.', ',')})`).join('\n')}`); }}>Presumir del podio<//>
     ${j.fin !== 'recuerdo' && rec}${pie}</main>`;
 }
 
@@ -502,6 +504,7 @@ function App() {
   const [h, setH] = useState(location.hash);
   useEffect(() => { const f = () => { setH(location.hash); scrollTo(0, 0); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   const [yo, setYo] = useState(cuenta.miCuenta()); useEffect(() => cuenta.alCambiar(setYo), []);
+  useEffect(() => { if (!yo) return; const f = () => { if (!document.hidden) apuntarVisita(); }; f(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [yo?.email]);
   // la mesa se vuelve a pedir al entrar o salir de la cuenta
   const [, r, c, l, tok] = h.split('/'); const demo = r === 'j' && c && esDemo(c.toLowerCase());
   if (r === 'j' && l === 'llave' && tok) return html`<${Llave} codigo=${c} token=${tok}/>`;
@@ -512,6 +515,7 @@ function App() {
     : r === 'ejemplo' ? html`<${Ejemplo}/>`
     : r === 'nueva' ? (falta ? pideCuenta : html`<${Crear}/>`)
     : r === 'cuenta' ? (falta ? pideCuenta : html`<${MiCuenta} yo=${yo}/>`)
+    : r === 'estadisticas' && yo?.admin ? html`<${Estadisticas}/>`
     : r === 'admin' && yo?.admin ? html`<${Admin}/>`
     : html`${hayServidor && html`<${Empujones}/>`}<${Portada} yo=${yo}/>`}<${Preguntas}/><${Avisos}/>`;
 }
@@ -529,6 +533,7 @@ function Privacidad() {
     <p><b>De cada jornada:</b> nombres, platos, fotos, la foto recuerdo, canciones, aportaciones, votos y la dirección, si el anfitrión la pone. Lo ven las personas de esa mesa. Quien tiene la invitación ve antes de entrar el título, la fecha y los nombres.</p>
     <p><b>Tus alergias, solo si quieres decirlas:</b> son datos de salud y los guardamos únicamente con tu permiso expreso. Sirven para una sola cosa: que quien cocina en tu mesa lo sepa. Los ven, con tu nombre, las personas de las jornadas donde los confirmes, en la aplicación y en los avisos que reciben en el móvil. No los usamos para nada más ni los damos a nadie. Los cambias o los quitas cuando quieras en Tu cuenta, y con eso retiras tu permiso. Al terminar cada jornada se borran de ella y quedan solo en tu perfil.</p>
     <p><b>De los avisos:</b> si los activas, el identificador que tu navegador crea para poder enviártelos. Son recordatorios de tus jornadas, lo que pasa en ellas y, alguna vez, mensajes de Mochuelín. Los apagas cuando quieras en los ajustes del móvil. Si causas baja en una jornada, el motivo que escribas lo ve toda la mesa.</p>
+    <p><b>De cómo se usa Mochuelín:</b> qué días entras y desde qué tipo de aparato, las jornadas que montas o a las que vas, y si compartes, abres o descargas la carta o el recuerdo. Lo usamos solo nosotros, como estadística, para mejorar Mochuelín y decidir su futuro. No entran ahí tus alergias, la dirección ni lo que escribes. Al borrar tu cuenta, lo que queda ya no lleva tu nombre.</p>
     <p>Todo está en Supabase, en la Unión Europea. En tu móvil se guarda tu sesión. No usamos cookies de publicidad ni de seguimiento, ni vendemos datos.</p>
     <h2>Borrar tus datos</h2><p>En Tu cuenta puedes borrar la cuenta entera al momento, con las jornadas que has montado y tus platos y votos en las demás. El anfitrión puede borrar una jornada desde Ajustes si aún no ha empezado. Las celebradas las quita cada uno de su lista, y se borran del todo cuando ya no las conserva nadie.</p>
     <h2>Direcciones</h2><p>Cuando el anfitrión escribe la dirección, el texto se envía a CartoCiudad, del Instituto Geográfico Nacional, para sugerir calles. No usamos la ubicación de tu móvil.</p>

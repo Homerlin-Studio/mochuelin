@@ -163,6 +163,7 @@ export function Admin() {
   const cifra = (n, t) => html`<li><b>${n}</b><span>${t}</span></li>`;
   return html`<${Barra} volver=${() => ir('cuenta')} texto="Tu cuenta"/><main class="mi-perfil"><h1>Administración</h1>
     ${p && html`<ul class="cifras-admin">${cifra(p.cuentas, 'usuarios')}${cifra(p.nuevas, 'nuevos esta semana')}${cifra(p.con_avisos, 'con avisos')}${cifra(p.jornadas, 'jornadas')}${cifra(p.proximas, 'por celebrar')}${cifra(p.correos_hoy, 'correos hoy')}</ul>`}
+    <button class="boton gordo noche" onClick=${() => ir('estadisticas')}>Ver las estadísticas</button>
     <section><h2>Enviar un aviso</h2><${Mensaje} hecho=${panel}/></section>
     <section><h2>Usuarios${u ? ` (${u.total})` : ''}</h2><input type="search" aria-label="Buscar usuario" placeholder="Nombre o correo" value=${q} onInput=${(e) => setQ(e.target.value)}/>
       <ul class="usuarios">${u?.lista.map((x) => html`<li key=${x.id}><button onClick=${() => setAb(x)}><span><b>${x.nombre}</b><small>${x.email}</small></span><small>${x.bloqueada ? 'bloqueado' : x.admin ? 'admin' : x.moviles ? 'con avisos' : 'sin avisos'}</small></button></li>`)}</ul>
