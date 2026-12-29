@@ -55,6 +55,7 @@ const servidor = {
   entrar: (codigo, comensal, nombre) => rpc('jg_entrar', { codigo, comensal, nombre, sesion: sesion() }),
   accion: (codigo, token, accion, datos = {}) => rpc('jg_accion', { codigo, token, accion, datos }),
   recuerdo: (codigo, token, accion, datos = {}) => rpc('jg_recuerdo', { codigo, token, accion, datos }),
+  avisos: (codigo, token, accion, id) => rpc('jg_avisos', { codigo, token, accion, id }),
   foto: (codigo, token, foto) => rpc('jg_foto', { codigo, token, foto }),
 };
 export const esDemo = (codigo) => !hayServidor || codigo.startsWith('prueba');

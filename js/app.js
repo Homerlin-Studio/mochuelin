@@ -428,16 +428,37 @@ const atiende = (codigo) => { document.querySelectorAll('dialog[open]:not(:has(i
 
 const AVISOS = { entra: ['🦉', 'mesa'], baja: ['👋', 'mesa'], plato: ['🍽️', 'menu'], despensa: ['🍷', 'despensa'], peticion: ['🙋', 'menu'], respuesta: ['💬', 'menu'], recordatorio: ['⏰', 'menu'], recuerdo: ['📸'] };
 const cuando = (f) => { const d = new Date(f), hoy = new Date().setHours(0, 0, 0, 0), dia = new Date(f).setHours(0, 0, 0, 0); return (dia === hoy ? 'Hoy' : Math.round((hoy - dia) / 864e5) === 1 ? 'Ayer' : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })) + ', ' + hora(f); };
+const leido = (j, a) => a.leido ?? a.id <= j.aviso_visto;
 function Campana({ j, abre }) {
-  const n = j.avisos.filter((a) => a.id > j.aviso_visto).length;
+  const n = j.avisos.filter((a) => !leido(j, a)).length;
   return html`<button class=${cx('campana', n && 'suena')} aria-label=${n ? `Avisos, ${n} sin leer` : 'Avisos'} onClick=${abre}><svg key=${n} viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2a6 6 0 0 1 6 6c0 5 2 6.600 2 7.300H4c0-.7 2-2.300 2-7.300a6 6 0 0 1 6-6Z"/><path d="M10 20a2.200 2.200 0 0 0 4 0"/></svg>${n > 0 && html`<b class="globo">${n > 9 ? '9+' : n}</b>`}</button>`;
 }
-function ListaAvisos({ j, accion, cerrar }) {
-  const visto = useRef(j.aviso_visto); const ultimo = j.avisos[0]?.id || 0; const prepara = ['abierta', 'cerrada'].includes(j.estado);
-  useEffect(() => { if (ultimo > j.aviso_visto) accion('avisos_vistos', { id: ultimo }).catch(() => {}); }, [ultimo]);
-  return html`<${Hoja} titulo="Avisos" cerrar=${cerrar}>${!j.avisos.length ? html`<div class="vacio"><${Mochuelin} animo="dormido"/><p>Todavía no hay avisos. Aquí verás quién se une, los platos nuevos y todo lo que pase en la mesa.</p></div>`
-    : html`<ul class="avisos-mesa">${j.avisos.map((a) => { const [e, va] = AVISOS[a.tipo] || ['🔔']; const dentro = html`<i aria-hidden="true">${e}</i><span><b>${a.texto}</b><small>${cuando(a.creado)}</small></span>`;
-      return html`<li key=${a.id} class=${a.id > visto.current ? 'nuevo' : ''}>${va && prepara ? html`<button onClick=${() => { cerrar(); ir(`j/${j.codigo}/${va}`); }}>${dentro}</button>` : html`<div>${dentro}</div>`}</li>`; })}</ul>`}<//>`;
+// Se elimina deslizando a la izquierda. Con ratón o teclado sale una ✕
+function Deslizable({ clase, quitar, children }) {
+  const r = useRef(); const m = useRef({}).current;
+  const pon = (x, suave) => { const n = r.current; n.style.transition = suave ? 'translate .2s' : 'none'; n.style.translate = x + 'px 0'; n.parentNode.classList.toggle('tirado', x < 0); };
+  const fuera = async () => { pon(-r.current.offsetWidth - 20, true); await new Promise((ok) => setTimeout(ok, 200)); if (!await intenta(async () => { await quitar(); return true; }) && r.current) pon(0, true); };
+  const baja = (e) => { if (e.pointerType === 'mouse') return; m.x = e.clientX; m.y = e.clientY; m.dx = 0; m.va = null; };
+  const mueve = (e) => {
+    if (m.x === undefined) return; const dx = e.clientX - m.x, dy = e.clientY - m.y;
+    if (m.va === null && Math.hypot(dx, dy) > 8) { m.va = Math.abs(dx) > Math.abs(dy); if (m.va) r.current.setPointerCapture(e.pointerId); }
+    if (m.va) { m.dx = Math.min(0, dx); pon(m.dx); }
+  };
+  const suelta = (e) => { if (m.x === undefined) return; m.x = undefined; if (!m.va) return; m.arrastro = Date.now(); if (e.type === 'pointerup' && m.dx < -90) fuera(); else pon(0, true); };
+  return html`<li class=${clase}><span class="fondo" aria-hidden="true">Eliminar</span><div ref=${r} class="desliza" onPointerDown=${baja} onPointerMove=${mueve} onPointerUp=${suelta} onPointerCancel=${suelta}
+    onClickCapture=${(e) => { if (Date.now() - (m.arrastro || 0) < 350) { e.stopPropagation(); e.preventDefault(); } }}>${children}<button class="quitar" aria-label="Eliminar este aviso" onClick=${fuera}>✕</button></div></li>`;
+}
+function ListaAvisos({ j, accion, avisos, cerrar }) {
+  const mios = j.avisos_mios; const visto = useRef(j.aviso_visto); const ultimo = j.avisos[0]?.id || 0; const prepara = ['abierta', 'cerrada'].includes(j.estado); const nuevos = j.avisos.some((a) => !leido(j, a));
+  // Sin 009 en la base no hay avisos sueltos: se dan por leídos al abrir
+  useEffect(() => { if (!mios && ultimo > j.aviso_visto) accion('avisos_vistos', { id: ultimo }).catch(() => {}); }, [ultimo]);
+  const abre = (a, va) => { if (mios && !leido(j, a)) avisos('leer', a.id).catch(() => {}); if (va && prepara) { cerrar(); ir(`j/${j.codigo}/${va}`); } };
+  return html`<${Hoja} titulo="Avisos" cerrar=${cerrar}>${!j.avisos.length ? html`<div class="vacio"><${Mochuelin} animo="dormido"/><p>No tienes avisos. Aquí verás quién se une, los platos nuevos y todo lo que pase en la mesa.</p></div>`
+    : html`${mios && html`<div class="avisos-todos"><${Boton} clase="texto" disabled=${!nuevos} hacer=${() => avisos('leer_todos', ultimo)}>Marcar todos leídos<//><${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Eliminar todos tus avisos de esta jornada? Los demás conservan los suyos.', 'Eliminarlos')) await avisos('quitar_todos', ultimo); }}>Eliminar todos<//></div>`}
+    <ul class="avisos-mesa">${j.avisos.map((a) => { const [e, va] = AVISOS[a.tipo] || ['🔔']; const nuevo = mios ? !leido(j, a) : a.id > visto.current; const clase = nuevo ? 'nuevo' : '';
+      const cuerpo = html`<button class="cuerpo" onClick=${() => abre(a, va)}><i aria-hidden="true">${e}</i><span><b>${a.texto}</b><small>${cuando(a.creado)}</small></span></button>`;
+      return mios ? html`<${Deslizable} key=${a.id} clase=${clase} quitar=${() => avisos('quitar', a.id)}>${cuerpo}<//>` : html`<li key=${a.id} class=${clase}>${cuerpo}</li>`; })}</ul>
+    ${mios && html`<p class="flojo solo-tactil">Desliza un aviso a la izquierda para eliminarlo.</p>`}`}<//>`;
 }
 function Jornada({ codigo, seccion }) {
   const [j, setJ] = useState(null); const [err, setErr] = useState(null); const [aj, setAj] = useState(false); const [av, setAv] = useState(false); const rev = useRef(null); const sinRed = useRef(0);
@@ -457,6 +478,7 @@ function Jornada({ codigo, seccion }) {
   const accion = useCallback(async (a, d) => { const r = await api(codigo).accion(codigo, llave(codigo), a, d); pon(r); return r; }, [codigo]);
   const recuerdo = useCallback(async (a, d) => { const r = await api(codigo).recuerdo(codigo, llave(codigo), a, d); pon(r); return r; }, [codigo]);
   const hayAvisos = !!j?.avisos; useEffect(() => { if (seccion === 'avisos' && hayAvisos) { atiende(codigo); setAv(true); } }, [seccion, hayAvisos]);
+  const avisos = useCallback(async (a, id) => { const r = await api(codigo).avisos(codigo, llave(codigo), a, id); pon(r); return r; }, [codigo]);
   if (err) return html`<${Barra}/><main class="nada"><${Mochuelin} animo="dormido" clase="grande"/><h1>${err}</h1><button class="boton" onClick=${() => { olvidar(codigo); cuenta.refresca().catch(() => {}); ir(''); }}>Volver al inicio</button></main>`;
   if (!j) return html`<${Barra}/><main class="nada"><${Mochuelin} animo="normal" clase="grande"/><p>Poniendo la mesa…</p></main>`;
   if (j.invitacion) return html`<${Invitacion} j=${j} entrar=${pon}/>`;
@@ -464,7 +486,7 @@ function Jornada({ codigo, seccion }) {
   const dias = j.fecha && Math.ceil((new Date(j.fecha).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
   return html`<header class="cabecera"><a href="#/" aria-label="Inicio">←</a><div><b>${j.nombre}</b>${j.estado !== 'directo' && html`<small>${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`, dias > 0 && j.estado !== 'terminada' && (dias === 1 ? '¡mañana!' : `faltan ${dias} días`), dias === 0 && j.fecha && '¡es hoy!'].filter(Boolean).join(' · ')}</small>`}</div>
     ${hayAvisos && html`<${Campana} j=${j} abre=${() => setAv(true)}/>`}${yo.anfitrion && html`<button aria-label="Ajustes" onClick=${() => setAj(true)}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>`}</header>${!esDemo(codigo) && html`<${Empujones} callado=${j.estado === 'directo'}/>`}
-    <${Fase} key=${j.estado === 'cerrada' ? 'abierta' : j.estado} j=${j} yo=${yo} accion=${accion} recuerdo=${recuerdo} seccion=${seccion}/>${aj && html`<${Ajustes} j=${j} accion=${accion} cerrar=${() => setAj(false)}/>`}${av && hayAvisos && html`<${ListaAvisos} j=${j} accion=${accion} cerrar=${() => setAv(false)}/>`}`;
+    <${Fase} key=${j.estado === 'cerrada' ? 'abierta' : j.estado} j=${j} yo=${yo} accion=${accion} recuerdo=${recuerdo} seccion=${seccion}/>${aj && html`<${Ajustes} j=${j} accion=${accion} cerrar=${() => setAj(false)}/>`}${av && hayAvisos && html`<${ListaAvisos} j=${j} accion=${accion} avisos=${avisos} cerrar=${() => setAv(false)}/>`}`;
 }
 
 // ══════════ RUTAS ══════════

@@ -40,5 +40,6 @@ Letras: Google Fonts (licencia OFL y Apache). Bibliotecas: Preact, HTM y qrcode-
 - `supabase/006_avisos_mesa.sql`: avisos a toda la mesa por cada plato y cada cosa de la despensa.
 - `supabase/007_conservar.sql`: una jornada empezada la quita cada uno de su lista, sin borrarla a los demás, y las estadísticas no bajan.
 - `supabase/008_campana.sql`: campanita con los avisos de cada jornada, aviso al unirse alguien y «causar baja» con motivo. Los push abren la campanita.
+- `supabase/009_avisos_personales.sql`: cada uno ve los avisos desde que se une y puede marcarlos como leídos o eliminarlos (función `jg_avisos`).
 - `js/recuerdo.js` dibuja el resumen animado y el menú recuerdo; `js/resumen.js` son sus pantallas. `#/ejemplo` enseña uno inventado (`js/ejemplo.js`).
 - El vídeo descargado lleva una melodía propia: las canciones de YouTube no se pueden guardar.
