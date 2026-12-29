@@ -90,7 +90,7 @@ fieldset{border:0;margin:0;padding:0;min-width:0}legend{font-weight:800;padding:
 /* Jornada */
 .cabecera{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 8px;position:sticky;top:0;z-index:5;background:var(--fondo);transition:background-color 1.1s}
 .cabecera>a,.cabecera>button{width:46px;height:46px;flex:none;display:grid;place-items:center;border:0;background:none;text-decoration:none;font-size:1.5rem;font-weight:800}
-.cabecera>div{flex:1;min-width:0;text-align:center}.cabecera b{font:400 1.2rem/1.2 Shrikhand,serif;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cabecera small{color:var(--flojo);display:block;line-height:1.25}
+.cabecera>div{flex:1;min-width:0;text-align:center}.cabecera b{font:400 1.2rem/1.2 Shrikhand,serif;display:block;overflow-wrap:anywhere;text-wrap:balance}.cabecera b.largo{font-size:1.02rem}.cabecera small{color:var(--flojo);display:block;line-height:1.25}
 .jornada{padding-bottom:calc(120px + env(safe-area-inset-bottom));gap:34px}
 .tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:4px;background:var(--tinta);color:#fff;border-radius:999px;padding:6px;z-index:6}
 .tabs button{position:relative;border:0;background:none;border-radius:999px;padding:6px 18px;min-height:52px;min-width:92px;font-weight:700;font-size:.88rem;line-height:1.15;transition:background .2s}
