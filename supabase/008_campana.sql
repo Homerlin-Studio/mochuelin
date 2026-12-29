@@ -18,6 +18,7 @@ create index if not exists aviso_menos on jornadas.aviso (menos);
 alter table jornadas.aviso enable row level security;
 revoke all on jornadas.aviso from public, anon, authenticated;
 alter table jornadas.comensal add column if not exists aviso_visto bigint not null default 0;
+alter table jornadas.comensal add column if not exists aviso_desde bigint not null default 0; -- nadie ve los avisos de antes de unirse
 
 -- Lo apunta en la campanita y manda el push a quien tenga los avisos activados
 create or replace function jornadas.avisa(j jornadas.jornada, tipo text, texto text, de uuid, para uuid default null, menos uuid default null) returns void
@@ -36,7 +37,7 @@ create or replace function jornadas.avisos_de(j jornadas.jornada, yo jornadas.co
 language sql stable set search_path = '' as $$
   select jsonb_build_object('aviso_visto', yo.aviso_visto, 'avisos', (
     select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'tipo', a.tipo, 'texto', a.texto, 'creado', a.creado) order by a.id desc), '[]') from (
-      select * from jornadas.aviso x where x.jornada_id = j.id and x.de is distinct from yo.id and x.menos is distinct from yo.id
+      select * from jornadas.aviso x where x.jornada_id = j.id and x.id > yo.aviso_desde and x.de is distinct from yo.id and x.menos is distinct from yo.id
          and (x.para is null or x.para = yo.id) order by x.id desc limit 60) a))
 $$;
 
@@ -126,13 +127,15 @@ begin
     if old.cuenta_id is not null or old.token_hash is not null then return null; end if;
   end if;
   select * into j from jornadas.jornada x where x.id = new.jornada_id;
-  -- lo anterior a su llegada se puede leer, pero no le cuenta como nuevo
-  update jornadas.comensal x set aviso_visto = coalesce((select max(a.id) from jornadas.aviso a where a.jornada_id = j.id), 0) where x.id = new.id;
+  -- cada uno ve los avisos desde que se une: los anteriores no le salen
+  update jornadas.comensal x set (aviso_desde, aviso_visto) = (select coalesce(max(a.id), 0), coalesce(max(a.id), 0) from jornadas.aviso a where a.jornada_id = j.id) where x.id = new.id;
   if j.estado <> 'terminada' then perform jornadas.avisa(j, 'entra', new.nombre || ' se une a la mesa', new.id); end if;
   return null;
 end $$;
 drop trigger if exists al_entrar on jornadas.comensal;
 create trigger al_entrar after insert or update of cuenta_id on jornadas.comensal for each row execute function jornadas.al_entrar();
+-- quien se unió antes de existir «aviso_desde»
+update jornadas.comensal c set aviso_desde = a.id from (select x.de, max(x.id) id from jornadas.aviso x where x.tipo = 'entra' group by x.de) a where a.de = c.id and c.aviso_desde = 0;
 
 -- El push del recuerdo ya lo manda jg_recuerdo: aquí solo se apunta en la campanita
 create or replace function jornadas.al_recordar() returns trigger language plpgsql set search_path = '' as $$
