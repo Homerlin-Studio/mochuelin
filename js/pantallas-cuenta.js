@@ -1,4 +1,5 @@
 // Pantallas de la cuenta: entrar, instalar, notificaciones, mi cuenta y administración.
+import { MisAlergias } from './alergias.js';
 import { html, useState, useEffect } from '../vendor/preact-htm.js';
 import { guarda } from './api.js';
 import { Mochuelin, PLUMAS } from './mochuelin.js';
@@ -82,7 +83,7 @@ const encender = async () => { if (await cuenta.activaAvisos()) { aviso('Avisos 
 function PedirAvisos({ cerrar }) {
   return html`<${Hoja} titulo="Activa los avisos" cerrar=${cerrar}><div class="centro"><${Mochuelin} animo="sorpresa" clase="guia"/></div>
     <p><b>Es importante:</b> es la forma de enterarte de todo sin estar mirando la app.</p>
-    <ul class="lista"><li>Un día antes de la jornada y otra vez unas horas antes.</li><li>Si se acerca la fecha y aún no has apuntado tu plato.</li><li>Cuando alguien se une o causa baja, añade un plato o trae algo a la despensa.</li><li>Cuando un invitado te pide algo, o te responden a ti.</li></ul>
+    <ul class="lista"><li>Un día antes de la jornada y otra vez unas horas antes.</li><li>Si se acerca la fecha y aún no has apuntado tu plato.</li><li>Cuando alguien se une o causa baja, añade un plato o trae algo a la despensa.</li><li>Cuando alguien avisa de una alergia y tienes que revisar tu plato.</li><li>Cuando un invitado te pide algo, o te responden a ti.</li></ul>
     <${Boton} clase="gordo" hacer=${async () => { await encender(); cerrar(); }}>Activar avisos<//><button class="boton texto" onClick=${cerrar}>Ahora no</button><//>`;
 }
 
@@ -130,6 +131,7 @@ export function MiCuenta({ yo }) {
   return html`<${Barra}/><main class="mi-perfil"><h1>Tu cuenta</h1><p class="flojo">${yo.email}</p>
     ${yo.avatar && html`<section class="yo-mochuelo"><${Mochuelin} de=${yo.avatar} animo="feliz"/><div><h2>Tu mochuelín</h2><p>Te acompaña en todas las jornadas.</p><button class="boton" onClick=${() => setHoja('avatar')}>Cambiarlo</button></div></section>`}
     <form class="sumar" onSubmit=${(ev) => { ev.preventDefault(); intenta(async () => { await cuenta.enCuenta('nombre', { nombre: n }); await cuenta.refresca(); aviso('Guardado'); }); }}><input aria-label="Tu nombre" required maxlength="30" value=${n} onInput=${(ev) => setN(ev.target.value)}/><button class="boton claro">Guardar</button></form>
+    ${yo.alergias && html`<section><h2>Alergias</h2><p>${yo.alergias_texto ? yo.alergias_texto[0].toUpperCase() + yo.alergias_texto.slice(1) + '.' : 'No has avisado de ninguna.'}</p><button class="boton claro" onClick=${() => setHoja('alergias')}>${yo.alergias_texto ? 'Cambiarlas o quitarlas' : 'Añadir'}</button></section>`}
     <section><h2>Avisos</h2>${e === 'si' ? html`<p>Activados en este móvil.</p><${Boton} clase="claro" hacer=${probar}>Enviarme uno de prueba<//>`
       : e === 'falta' ? html`<p>Te aviso antes de cada jornada y si falta tu plato.</p><${Boton} hacer=${async () => { await encender(); setHoja(null); }}>Activar avisos<//>`
       : e === 'no' ? html`<p>Están bloqueados. Enciéndelos en los ajustes del móvil, en Mochuelín.</p>`
@@ -137,7 +139,7 @@ export function MiCuenta({ yo }) {
     ${yo.admin && html`<button class="boton noche" onClick=${() => ir('admin')}>Administración</button>`}
     <${Boton} clase="texto" hacer=${async () => { await cuenta.sal(); ir(''); }}>Cerrar sesión<//>
     <${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Borrar tu cuenta? Se borran también las jornadas que has montado, para todos, y tus platos y votos en las demás. No se puede recuperar.', 'Borrar mi cuenta')) { await cuenta.borraCuenta(); aviso('Cuenta borrada'); ir(''); } }}>Borrar mi cuenta<//>
-    ${hoja === 'app' && html`<${Instalar} cerrar=${() => setHoja(null)}/>`}${hoja === 'avatar' && html`<${ElegirAvatar} yo=${yo} cerrar=${() => setHoja(null)}/>`}</main>`;
+    ${hoja === 'app' && html`<${Instalar} cerrar=${() => setHoja(null)}/>`}${hoja === 'avatar' && html`<${ElegirAvatar} yo=${yo} cerrar=${() => setHoja(null)}/>`}${hoja === 'alergias' && html`<${MisAlergias} cerrar=${() => setHoja(null)} hecho=${() => aviso('Guardado')}/>`}</main>`;
 }
 
 // ══════════ ADMINISTRACIÓN ══════════

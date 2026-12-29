@@ -11,6 +11,7 @@ import { DIBUJOS, dibujoDe, dibujoDelPlato, partes, svg } from './dibujos.js';
 import { PLANTILLAS, FORMATOS, plantilla, dibujar, pdf, imagen } from './carta.js';
 import { entregar, Reproductor, Recuerdo } from './resumen.js';
 import { PREMIOS, medalla, ganados } from './recuerdo.js';
+import { MisAlergias, AlergiasMesa, alergiasEnTexto } from './alergias.js';
 import * as musica from './musica.js';
 import { sugiere, enTexto } from './direccion.js';
 
@@ -158,11 +159,13 @@ function EditarPlato({ j, plato, cerrar, accion }) {
   const idea = adivinar(d.tipo, d.titulo); const cat = (manual && d.categoria) || idea || 'otro';
   const sale = dibujoDelPlato({ tipo: d.tipo, titulo: d.titulo, categoria: dib ? cat + ':' + dib : cat });
   const imagenes = foto !== undefined ? foto : vieja;
+  const ojo = alergiasEnTexto(j, j.yo);
   const guardar = async () => {
+    if (!plato && ojo && !await pregunta(`Ten en cuenta a tu mesa. ${ojo}. ¿Has comprobado tu plato?`, 'Sí, llevarlo')) return;
     const r = await accion('plato_guardar', { ...(plato && { id: plato.id }), tipo: d.tipo, titulo: d.titulo, como_comer: d.como_comer, categoria: dib ? cat + ':' + dib : cat, cancion: d.cancion, peticion: pide ? d.peticion : null, ...(foto !== undefined && { foto }) });
     if (r) { aviso(plato ? 'Plato actualizado' : '¡Plato a la mesa!'); cerrar(); }
   };
-  return html`<${Hoja} titulo=${plato ? 'Tu plato' : 'Nuevo plato'} cerrar=${cerrar}>
+  return html`<${Hoja} titulo=${plato ? 'Tu plato' : 'Nuevo plato'} cerrar=${cerrar}><${AlergiasMesa} j=${j} menos=${j.yo}/>
     <div class="dos">${[['principal', '🍽️', 'Plato principal'], ['postre', '🍰', 'Postre']].map(([v, e, t]) => html`<button type="button" aria-pressed=${d.tipo === v} class=${d.tipo === v ? 'on' : ''} onClick=${() => { set({ tipo: v, categoria: null }); setManual(false); }}><i>${e}</i>${t}</button>`)}</div>
     <${Campo} titulo="¿Cómo se llama?"><input maxlength="80" placeholder="Mejillón sobre puré de coliflor" value=${d.titulo} onInput=${(e) => set({ titulo: e.target.value })}/><//>
     <div class="foto-campo">${imagenes ? html`<div class="foto-vista"><img src=${imagenes} alt="Foto de tu plato"/><button type="button" class="boton claro" onClick=${() => setFoto(null)}>Quitar foto</button></div>`
@@ -285,7 +288,8 @@ function Musica({ j }) {
 }
 
 // ══════════ FASES ══════════
-function Preparando({ j, yo, accion, seccion }) {
+const preguntado = new Set();
+function Preparando({ j, yo, accion, seccion, pon }) {
   const [tab, setTab] = useState(SECCIONES.includes(seccion) ? seccion : 'menu');
   useEffect(() => { if (!SECCIONES.includes(seccion)) return; atiende(j.codigo); setTab(seccion); scrollTo(0, 0); }, [seccion]);
   const [ed, setEd] = useState(null); const [inv, setInv] = useState(() => { const r = guarda.lee('recien') === j.codigo && !esDemo(j.codigo); if (r) guarda.pon('recien', null); return r; });
@@ -298,8 +302,12 @@ function Preparando({ j, yo, accion, seccion }) {
     await accion('cerrar', { orden: ordenar(j.platos).map((p) => p.id) }); scrollTo(0, 0);
   };
   const grupo = (t) => j.platos.filter((p) => p.tipo === t); const mueve = cerrada && yo.anfitrion && j.orden_modo === 'anfitrion' ? mover : null;
+  // Se pregunta una vez al llegar; si no se contesta queda el botón en el menú
+  const [al, setAl] = useState(false); const falta = !!j.alergias && !j.alergias_dicho;
+  useEffect(() => { if (!falta || preguntado.has(j.codigo)) return; const t = setInterval(() => { if (document.hidden || document.querySelector('dialog[open]') || document.activeElement?.matches('input, textarea, select')) return; clearInterval(t); preguntado.add(j.codigo); setAl(true); }, 500); return () => clearInterval(t); }, [falta]);
+  const alergias = j.alergias && html`<${AlergiasMesa} j=${j}><button class=${falta ? 'boton claro' : 'boton texto'} onClick=${() => setAl(true)}>${falta ? '¿Alergias? Avisa a tu mesa' : j.alergias.some((a) => a.comensal === yo.id) ? 'Cambiar las mías' : 'Tengo alguna alergia'}</button><//>`;
   return html`<main class="jornada">
-    ${tab === 'menu' && html`<${Llegar} j=${j}/>${yo.anfitrion && html`<${Peticiones} j=${j} accion=${accion}/>`}
+    ${tab === 'menu' && html`<${Llegar} j=${j}/>${alergias}${yo.anfitrion && html`<${Peticiones} j=${j} accion=${accion}/>`}
       ${!cerrada && html`<section><h2>El menú se está cocinando</h2>
         <div class="avance"><i style=${`width:${100 * han / j.comensales.length}%`}></i><span>${han} de ${j.comensales.length} ya traen plato</span></div>
         ${(!j.un_plato || !mios.length) && html`<button class="boton gordo" onClick=${() => setEd({})}>${mios.length ? 'Añadir otro plato' : 'Añadir mi plato'}</button>`}
@@ -311,10 +319,10 @@ function Preparando({ j, yo, accion, seccion }) {
         ${j.platos.some((p) => p.cancion) && html`<p class="flojo sorpresa">🤫 Las canciones son sorpresa: sonarán al servir cada plato. Al terminar podréis escucharlas todas.</p>`}
         ${yo.anfitrion ? html`<div class="cierre"><p>Pulsa cuando estéis todos sentados.</p><${Boton} clase="gordo noche" hacer=${async () => { await accion('empezar'); scrollTo(0, 0); }}>¡Que empiece la jornada!<//><${Boton} clase="texto" hacer=${async () => await pregunta('Se reabre el menú para cambiar platos y se pierde el orden actual. ¿Seguro?') && accion('reabrir')}>Reabrir el menú<//></div>`
           : html`<div class="vacio"><${Mochuelin} animo="feliz"/><p>Todo listo. Cuando el anfitrión empiece, esta pantalla cobra vida.</p></div>`}`}`}
-    ${tab === 'mesa' && html`<${Mesa} j=${j} yo=${yo} accion=${accion} invitar=${() => setInv(true)}/>`}
+    ${tab === 'mesa' && html`${alergias}<${Mesa} j=${j} yo=${yo} accion=${accion} invitar=${() => setInv(true)}/>`}
     ${tab === 'despensa' && html`<${Despensa} j=${j} yo=${yo} accion=${accion}/>`}
     <nav class="tabs" aria-label="Secciones">${[['menu', '🍽️', 'Menú', pend], ['mesa', '🦉', 'Mesa', 0], ['despensa', '🍷', 'Despensa', 0]].map(([k, e, t, b]) => html`<button aria-current=${tab === k ? 'page' : null} class=${tab === k ? 'on' : ''} onClick=${() => { setTab(k); scrollTo(0, 0); }}><i aria-hidden="true">${e}</i>${t}${b > 0 && html`<b class="globo" aria-label=${b + ' pendientes'}>${b}</b>`}</button>`)}</nav>
-    ${ed && html`<${EditarPlato} j=${j} plato=${ed.id ? ed : null} cerrar=${() => setEd(null)} accion=${accion}/>`}${inv && html`<${Invitar} j=${j} cerrar=${() => setInv(false)}/>`}</main>`;
+    ${ed && html`<${EditarPlato} j=${j} plato=${ed.id ? ed : null} cerrar=${() => setEd(null)} accion=${accion}/>`}${inv && html`<${Invitar} j=${j} cerrar=${() => setInv(false)}/>`}${al && html`<${MisAlergias} codigo=${j.codigo} hecho=${pon} cerrar=${() => setAl(false)}/>`}</main>`;
 }
 
 function Directo({ j, yo, accion, recuerdo }) {
@@ -331,7 +339,7 @@ function Directo({ j, yo, accion, recuerdo }) {
     ${yo.anfitrion ? html`<${Boton} clase="gordo" hacer=${() => servir(j.platos[0])}>Sacar el primer plato<//>` : html`<p class="flojo">Esperando al primer plato…</p>`}</main>`;
   return html`<main class="directo"><ol class="progreso" aria-label=${`Plato ${i + 1} de ${j.platos.length}`}>${j.platos.map((x, k) => html`<li class=${k < i ? 'hecho' : k === i ? 'ahora' : ''}></li>`)}</ol>
     <article key=${p.id} class="servido"><p class="ordinal">${p.tipo === 'postre' ? 'Postre' : 'Plato'} ${i + 1} de ${j.platos.length}</p><${Disco} p=${p} codigo=${j.codigo} girando=${!yo.anfitrion || !p.cancion?.yt || suena} clase="enorme"/>
-      <h1>${p.titulo}</h1>${(a || p.mio) && html`<p class="autor">${p.mio ? 'Es el tuyo. Pon cara de póker.' : 'de ' + a.nombre}</p>`}${p.como_comer && html`<p class="como">${p.como_comer}</p>`}<${Cancion} c=${p.cancion}/></article>
+      <h1>${p.titulo}</h1>${(a || p.mio) && html`<p class="autor">${p.mio ? 'Es el tuyo. Pon cara de póker.' : 'de ' + a.nombre}</p>`}${p.como_comer && html`<p class="como">${p.como_comer}</p>`}<${Cancion} c=${p.cancion}/></article><${AlergiasMesa} j=${j} titulo="Antes de servir"/>
     ${yo.anfitrion && p.cancion && (p.cancion.yt ? html`<${Reproductor} key=${p.id} ids=${[p.cancion.yt]} estado=${setSuena}/>` : esDemo(j.codigo) ? html`<p class="flojo">Canción de mentira: en una jornada real se pone aquí.</p>` : null)}
     ${j.votando && html`<section class="urna"><h2>¿Cuántas estrellas Mochuelín?</h2>${p.mio ? html`<p>No vale votarse a uno mismo.</p>` : html`<${Votar} key=${p.id} valor=${p.mi_voto} votar=${(e) => intenta(() => accion('votar', { id: p.id, estrellas: e }))}/>`}
       <p class="cuenta">${p.n_votos >= votan ? '¡Han votado todos!' : `${p.n_votos} de ${votan} han votado`}</p></section>`}
@@ -426,7 +434,7 @@ const SECCIONES = ['menu', 'mesa', 'despensa'];
 // Las ventanas donde se está escribiendo no se cierran, para no perder el plato a medias
 const atiende = (codigo) => { document.querySelectorAll('dialog[open]:not(:has(input, textarea)) .cerrar').forEach((b) => b.click()); history.replaceState(null, '', '#/j/' + codigo); dispatchEvent(new HashChangeEvent('hashchange', { oldURL: location.href, newURL: location.href })); };
 
-const AVISOS = { entra: ['🦉', 'mesa'], baja: ['👋', 'mesa'], plato: ['🍽️', 'menu'], despensa: ['🍷', 'despensa'], peticion: ['🙋', 'menu'], respuesta: ['💬', 'menu'], recordatorio: ['⏰', 'menu'], recuerdo: ['📸'] };
+const AVISOS = { entra: ['🦉', 'mesa'], baja: ['👋', 'mesa'], plato: ['🍽️', 'menu'], despensa: ['🍷', 'despensa'], peticion: ['🙋', 'menu'], respuesta: ['💬', 'menu'], alergia: ['⚠️', 'menu'], recordatorio: ['⏰', 'menu'], recuerdo: ['📸'] };
 const cuando = (f) => { const d = new Date(f), hoy = new Date().setHours(0, 0, 0, 0), dia = new Date(f).setHours(0, 0, 0, 0); return (dia === hoy ? 'Hoy' : Math.round((hoy - dia) / 864e5) === 1 ? 'Ayer' : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })) + ', ' + hora(f); };
 const leido = (j, a) => a.leido ?? a.id <= j.aviso_visto;
 function Campana({ j, abre }) {
@@ -486,7 +494,7 @@ function Jornada({ codigo, seccion }) {
   const dias = j.fecha && Math.ceil((new Date(j.fecha).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
   return html`<header class="cabecera"><a href="#/" aria-label="Inicio">←</a><div><b class=${j.nombre.length > 22 ? 'largo' : ''}>${j.nombre}</b>${j.estado !== 'directo' && html`<small>${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`, dias > 0 && j.estado !== 'terminada' && (dias === 1 ? '¡mañana!' : `faltan ${dias} días`), dias === 0 && j.fecha && '¡es hoy!'].filter(Boolean).join(' · ')}</small>`}</div>
     ${hayAvisos && html`<${Campana} j=${j} abre=${() => setAv(true)}/>`}${yo.anfitrion && html`<button aria-label="Ajustes" onClick=${() => setAj(true)}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>`}</header>${!esDemo(codigo) && html`<${Empujones} callado=${j.estado === 'directo'}/>`}
-    <${Fase} key=${j.estado === 'cerrada' ? 'abierta' : j.estado} j=${j} yo=${yo} accion=${accion} recuerdo=${recuerdo} seccion=${seccion}/>${aj && html`<${Ajustes} j=${j} accion=${accion} cerrar=${() => setAj(false)}/>`}${av && hayAvisos && html`<${ListaAvisos} j=${j} accion=${accion} avisos=${avisos} cerrar=${() => setAv(false)}/>`}`;
+    <${Fase} key=${j.estado === 'cerrada' ? 'abierta' : j.estado} j=${j} yo=${yo} accion=${accion} recuerdo=${recuerdo} seccion=${seccion} pon=${pon}/>${aj && html`<${Ajustes} j=${j} accion=${accion} cerrar=${() => setAj(false)}/>`}${av && hayAvisos && html`<${ListaAvisos} j=${j} accion=${accion} avisos=${avisos} cerrar=${() => setAv(false)}/>`}`;
 }
 
 // ══════════ RUTAS ══════════
@@ -516,9 +524,10 @@ function Vuelve() {
 }
 function Privacidad() {
   return html`<${Vuelve}/><main class="privacidad"><h1>Privacidad</h1>
-    <p>Mochuelín es una aplicación gratuita y sin anuncios propios de Homerlin SL. Para cualquier duda, escribe a través de <a href="https://homerlin.com">homerlin.com</a>.</p>
+    <p>Mochuelín es una aplicación gratuita y sin anuncios propios de Homerlin Studio SL. Para cualquier duda, escribe a través de <a href="https://homerlin.com">homerlin.com</a>.</p>
     <h2>Qué guardamos</h2><p><b>De tu cuenta:</b> tu correo, tu nombre y cuándo entraste por última vez. Si entras con Google, solo recibimos de Google tu correo y tu nombre. La contraseña se guarda cifrada y nadie puede leerla. El correo de confirmación se envía con Resend.</p>
     <p><b>De cada jornada:</b> nombres, platos, fotos, la foto recuerdo, canciones, aportaciones, votos y la dirección, si el anfitrión la pone. Lo ven las personas de esa mesa. Quien tiene la invitación ve antes de entrar el título, la fecha y los nombres.</p>
+    <p><b>Tus alergias, solo si quieres decirlas:</b> son datos de salud y los guardamos únicamente con tu permiso expreso. Sirven para una sola cosa: que quien cocina en tu mesa lo sepa. Los ven, con tu nombre, las personas de las jornadas donde los confirmes, en la aplicación y en los avisos que reciben en el móvil. No los usamos para nada más ni los damos a nadie. Los cambias o los quitas cuando quieras en Tu cuenta, y con eso retiras tu permiso. Al terminar cada jornada se borran de ella y quedan solo en tu perfil.</p>
     <p><b>De los avisos:</b> si los activas, el identificador que tu navegador crea para poder enviártelos. Son recordatorios de tus jornadas, lo que pasa en ellas y, alguna vez, mensajes de Mochuelín. Los apagas cuando quieras en los ajustes del móvil. Si causas baja en una jornada, el motivo que escribas lo ve toda la mesa.</p>
     <p>Todo está en Supabase, en la Unión Europea. En tu móvil se guarda tu sesión. No usamos cookies de publicidad ni de seguimiento, ni vendemos datos.</p>
     <h2>Borrar tus datos</h2><p>En Tu cuenta puedes borrar la cuenta entera al momento, con las jornadas que has montado y tus platos y votos en las demás. El anfitrión puede borrar una jornada desde Ajustes si aún no ha empezado. Las celebradas las quita cada uno de su lista, y se borran del todo cuando ya no las conserva nadie.</p>
@@ -528,15 +537,17 @@ function Privacidad() {
 }
 function Condiciones() {
   return html`<${Vuelve}/><main class="privacidad"><h1>Condiciones del servicio</h1>
-    <p>Mochuelín es una aplicación gratuita de Homerlin SL para organizar cenas con platos y canciones entre amigos. Al crear una cuenta o usarla aceptas estas condiciones. Para cualquier duda, escribe a través de <a href="https://homerlin.com">homerlin.com</a>.</p>
+    <p>Mochuelín es una aplicación gratuita de Homerlin Studio SL para organizar cenas con platos y canciones entre amigos. Al crear una cuenta o usarla aceptas estas condiciones. Para cualquier duda, escribe a través de <a href="https://homerlin.com">homerlin.com</a>.</p>
     <h2>Tu cuenta</h2><p>Necesitas una cuenta para montar una jornada o unirte a ella. Usa un correo tuyo y guarda bien la contraseña. Debes tener al menos 14 años, o el permiso de tu madre, padre o tutor. Puedes borrar la cuenta cuando quieras en Tu cuenta.</p>
     <h2>Lo que publicas</h2><p>Los platos, fotos y textos que añades siguen siendo tuyos. Nos das permiso para guardarlos y enseñarlos a las personas de tu jornada, solo para que la aplicación funcione. Sube únicamente fotos y textos que puedas compartir.</p>
     <h2>Buen uso</h2><p>No uses Mochuelín para molestar a nadie, hacerte pasar por otra persona, publicar contenido ilegal, mandar publicidad ni intentar dañar el servicio. Podemos bloquear o borrar las cuentas que lo hagan.</p>
-    <h2>La cena es cosa vuestra</h2><p>El anfitrión y los comensales organizan la jornada y responden de lo que cocinan y sirven. Mochuelín no comprueba ingredientes ni alergias: pregunta siempre antes de comer.</p>
+    <h2>La comida y las alergias son cosa vuestra</h2><p>Mochuelín es solo una herramienta para organizaros. Ni Mochuelín ni Homerlin Studio SL cocinan, venden, sirven, revisan ni recomiendan ningún alimento, y no participan en las jornadas. El anfitrión y los comensales son los únicos responsables de lo que compran, cocinan, conservan, sirven y comen.</p>
+    <p>Los avisos de alergias los escribe cada persona y Mochuelín se limita a trasladarlos. No comprueba si son correctos o están completos, ni si un plato es apto, y un aviso puede no llegar o no leerse. Que no aparezca ninguna advertencia no significa que un plato sea seguro. Quien tenga una alergia, una intolerancia o cualquier condición de salud debe confirmarlo directamente con quien cocina antes de comer, también por las trazas.</p>
+    <p>En la máxima medida que permita la ley, Mochuelín y Homerlin Studio SL quedan exonerados de toda responsabilidad por intoxicaciones, reacciones alérgicas, intolerancias, atragantamientos o cualquier otro daño relacionado con la comida o la bebida de las jornadas, y por los descuidos de quienes participan en ellas. Si alguien se encuentra mal, llamad al 112.</p>
     <h2>Música</h2><p>Las canciones suenan con YouTube. Al usarlas aceptas las <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">condiciones de YouTube</a>. Un vídeo puede llevar anuncios o dejar de estar disponible.</p>
     <h2>El servicio</h2><p>Mochuelín es gratis y se ofrece tal como está. Hacemos lo posible para que funcione, pero puede fallar, cambiar o cerrarse. Nada de esto limita los derechos que la ley te da como consumidor.</p>
     <h2>Cambios y ley aplicable</h2><p>Si cambiamos algo importante de estas condiciones, lo avisaremos en la aplicación. Se aplica la ley española.</p>
-    <p>Lee también cómo tratamos tus datos en <a href="#/privacidad">Privacidad</a>.</p><p class="flojo">Última actualización: 28 de diciembre de 2026.</p></main>`;
+    <p>Lee también cómo tratamos tus datos en <a href="#/privacidad">Privacidad</a>.</p><p class="flojo">Última actualización: 29 de diciembre de 2026.</p></main>`;
 }
 // Enlaces personales de antes de las cuentas: el sitio pasa a la cuenta de quien lo abre.
 // Recuerdo de una jornada inventada, para enseñar cómo queda
