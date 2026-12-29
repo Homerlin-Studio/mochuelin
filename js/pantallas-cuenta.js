@@ -83,7 +83,7 @@ const encender = async () => { if (await cuenta.activaAvisos()) { aviso('Avisos 
 function PedirAvisos({ cerrar }) {
   return html`<${Hoja} titulo="Activa los avisos" cerrar=${cerrar}><div class="centro"><${Mochuelin} animo="sorpresa" clase="guia"/></div>
     <p><b>Es importante:</b> es la forma de enterarte de todo sin estar mirando la app.</p>
-    <ul class="lista"><li>Un día antes de la jornada y otra vez unas horas antes.</li><li>Si se acerca la fecha y aún no has apuntado tu plato.</li><li>Cuando alguien se une o causa baja, añade un plato o trae algo a la despensa.</li><li>Cuando alguien avisa de una alergia y tienes que revisar tu plato.</li><li>Cuando un invitado te pide algo, o te responden a ti.</li></ul>
+    <ul class="lista"><li>Un día antes de la jornada y otra vez unas horas antes.</li><li>Si se acerca la fecha y aún no has apuntado tu plato.</li><li>Cuando alguien se une o causa baja, añade un plato o trae algo a la despensa.</li><li>Si cambia el día o la hora.</li><li>Cuando alguien avisa de una alergia y tienes que revisar tu plato.</li><li>Cuando un invitado te pide algo, o te responden a ti.</li></ul>
     <${Boton} clase="gordo" hacer=${async () => { await encender(); cerrar(); }}>Activar avisos<//><button class="boton texto" onClick=${cerrar}>Ahora no</button><//>`;
 }
 

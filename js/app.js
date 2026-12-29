@@ -434,7 +434,7 @@ const SECCIONES = ['menu', 'mesa', 'despensa'];
 // Las ventanas donde se está escribiendo no se cierran, para no perder el plato a medias
 const atiende = (codigo) => { document.querySelectorAll('dialog[open]:not(:has(input, textarea)) .cerrar').forEach((b) => b.click()); history.replaceState(null, '', '#/j/' + codigo); dispatchEvent(new HashChangeEvent('hashchange', { oldURL: location.href, newURL: location.href })); };
 
-const AVISOS = { entra: ['🦉', 'mesa'], baja: ['👋', 'mesa'], plato: ['🍽️', 'menu'], despensa: ['🍷', 'despensa'], peticion: ['🙋', 'menu'], respuesta: ['💬', 'menu'], alergia: ['⚠️', 'menu'], recordatorio: ['⏰', 'menu'], recuerdo: ['📸'] };
+const AVISOS = { entra: ['🦉', 'mesa'], baja: ['👋', 'mesa'], plato: ['🍽️', 'menu'], despensa: ['🍷', 'despensa'], peticion: ['🙋', 'menu'], respuesta: ['💬', 'menu'], alergia: ['⚠️', 'menu'], fecha: ['📅', 'menu'], recordatorio: ['⏰', 'menu'], recuerdo: ['📸'] };
 const cuando = (f) => { const d = new Date(f), hoy = new Date().setHours(0, 0, 0, 0), dia = new Date(f).setHours(0, 0, 0, 0); return (dia === hoy ? 'Hoy' : Math.round((hoy - dia) / 864e5) === 1 ? 'Ayer' : d.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })) + ', ' + hora(f); };
 const leido = (j, a) => a.leido ?? a.id <= j.aviso_visto;
 function Campana({ j, abre }) {
