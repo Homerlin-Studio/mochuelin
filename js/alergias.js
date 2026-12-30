@@ -28,6 +28,6 @@ const deMesa = (j, menos) => (j.alergias || []).filter((a) => a.comensal !== men
 /** Quién no puede comer qué. «menos»: a quien no hace falta recordárselo. */
 export function AlergiasMesa({ j, menos, titulo = 'Ojo en esta mesa', children }) {
   const l = deMesa(j, menos); if (!l.length && !children) return null;
-  return html`<aside class="ojo">${l.length > 0 && html`<h3>⚠️ ${titulo}</h3><ul>${l.map((a) => html`<li key=${a.comensal}><b>${a.nombre}:</b> ${a.texto}</li>`)}</ul>`}${children}</aside>`;
+  return html`<aside class="ojo">${l.length > 0 && html`<p class="rotulo"><i aria-hidden="true">⚠️</i>Alérgenos e intolerancias</p><h3>${titulo}</h3><ul>${l.map((a) => html`<li key=${a.comensal}><b>${a.nombre}:</b> ${a.texto}</li>`)}</ul>`}${children}</aside>`;
 }
 export const alergiasEnTexto = (j, menos) => deMesa(j, menos).map((a) => `${a.nombre}: ${a.texto}`).join('. ');
