@@ -4,7 +4,7 @@ const gente = [['Carmen', 'flamenca-7'], ['Hugo', 'rockero-3'], ['Inés', 'baila
 const P = (n, tipo, titulo, c, yt, cancion, artista, media, cincos) => ({ id: 'p' + n, tipo, titulo, categoria: 'otro', autor: 'c' + c, orden: n, media, cincos, n_votos: 5, cancion: { yt, titulo: cancion, artista } });
 export const EJEMPLO = { codigo: 'ejemplo', nombre: 'La noche del mochuelo', fecha: '2026-12-19T21:00:00+01:00', estado: 'terminada', fin: 'recuerdo', votaciones: true, autoria: 'final', rev: 1, comensales: gente,
   platos: [P(1, 'principal', 'Salmorejo con corazón de remolacha', 0, 'Gs069dndIYk', 'September', 'Earth, Wind & Fire', 4.2, 2), P(2, 'principal', 'Croquetas de la abuela Pili', 1, 'dQw4w9WgXcQ', 'Never Gonna Give You Up', 'Rick Astley', 4.8, 4),
-    P(3, 'principal', 'Pulpo que baila', 4, 'djV11Xbc914', 'Take On Me', 'a-ha', 4.4, 3), P(4, 'principal', 'Carrillera al vino tinto', 3, 'fJ9rUzIMcZQ', 'Bohemian Rhapsody', 'Queen', 4.4, 3),
+    P(3, 'principal', 'Pulpo que baila', 4, 'djV11Xbc914', 'Take On Me', 'a-ha', 4.4, 3), P(4, 'principal', 'Carrillera al vino tinto', 3, 'fJ9rUzIMcZQ', 'Bohemian Rhapsody', 'Queen', 4.2, 3),
     P(5, 'postre', 'Torrijas de medianoche', 2, 'kJQP7kiw5Fk', 'Despacito', 'Luis Fonsi', 4, 1), P(6, 'postre', 'Limoncello casero', 5, null, 'Volare', 'Domenico Modugno', 3.8, 1)],
   premios: [{ id: 'maridaje', ganan: ['p4'] }, { id: 'presentacion', ganan: ['p1'] }, { id: 'loco', ganan: ['p3'] }] };
 /** Foto recuerdo dibujada: seis mochuelos alrededor de la mesa. */
