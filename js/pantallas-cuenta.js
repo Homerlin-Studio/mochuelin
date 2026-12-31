@@ -136,6 +136,7 @@ export function MiCuenta({ yo }) {
       : e === 'falta' ? html`<p>Te aviso antes de cada jornada y si falta tu plato.</p><${Boton} hacer=${async () => { await encender(); setHoja(null); }}>Activar avisos<//>`
       : e === 'no' ? html`<p>Están bloqueados. Enciéndelos en los ajustes del móvil, en Mochuelín.</p>`
       : e === 'instalar' ? html`<p>En el iPhone hay que instalar la app primero.</p><button class="boton" onClick=${() => setHoja('app')}>Ver cómo</button>` : html`<p>Este navegador no admite avisos.</p>`}</section>
+    <a class="ayuda" href="#/guia"><i aria-hidden="true">?</i>Cómo funciona</a>
     ${yo.admin && html`<button class="boton noche" onClick=${() => ir('admin')}>Administración</button>`}
     <${Boton} clase="texto" hacer=${async () => { await cuenta.sal(); ir(''); }}>Cerrar sesión<//>
     <${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Borrar tu cuenta? Se borran también las jornadas que has montado, para todos, y tus platos y votos en las demás. No se puede recuperar.', 'Borrar mi cuenta')) { await cuenta.borraCuenta(); aviso('Cuenta borrada'); ir(''); } }}>Borrar mi cuenta<//>

@@ -12,6 +12,7 @@ import { PLANTILLAS, FORMATOS, plantilla, dibujar, pdf, imagen } from './carta.j
 import { entregar, Reproductor, Recuerdo } from './resumen.js';
 import { PREMIOS, medalla, ganados } from './recuerdo.js';
 import { MisAlergias, AlergiasMesa, alergiasEnTexto } from './alergias.js';
+import { Guia, Ayuda } from './guia.js';
 import { Estadisticas } from './estadisticas.js';
 import { apuntar, apuntarVisita } from './uso.js';
 import * as musica from './musica.js';
@@ -75,7 +76,7 @@ function Portada({ yo }) {
   const mias = [...(yo?.jornadas || []), ...(hayServidor ? [] : misJornadas())]; const dentro = yo || !hayServidor; const [cod, setCod] = useState('');
   const abrir = (e) => { e.preventDefault(); const c = (cod.match(/#\/j\/([a-z0-9]+)/i)?.[1] || cod).trim().toLowerCase(); if (/^[a-z0-9]{6,20}$/.test(c)) ir('j/' + c); else aviso('Ese enlace no parece de una jornada.', true); };
   return html`<main class="portada">
-    ${yo && html`<a class="mi-cuenta" href="#/cuenta" aria-label="Tu cuenta">${yo.avatar && html`<${Mochuelin} de=${yo.avatar}/>`}<span>${yo.nombre}</span></a>`}
+    <div class="arriba"><a class="ayuda" href="#/guia"><i aria-hidden="true">?</i>Cómo funciona</a>${yo && html`<a class="mi-cuenta" href="#/cuenta" aria-label="Tu cuenta">${yo.avatar && html`<${Mochuelin} de=${yo.avatar}/>`}<span>${yo.nombre}</span></a>`}</div>
     <div class="escena"><${Mochuelin} animo="feliz" clase="grande" alt="Mochuelín, un mochuelo con gorro de cocinero"/>
       <span class="nota n1" aria-hidden="true">♪</span><span class="nota n2" aria-hidden="true">♫</span><span class="nota n3" aria-hidden="true">♪</span></div>
     <h1>Mochuelín</h1>
@@ -136,7 +137,7 @@ function Invitacion({ j, entrar }) {
   const casa = j.comensales.find((c) => c.anfitrion);
   return html`<${Barra}/><${Empujones} callado=${!yo}/><main class="invitacion"><p class="flojo">${casa.nombre} te invita a</p><h1>${j.nombre}</h1>
     <p class="cuando">${[j.fecha && `${fechaLarga(j.fecha)}, ${hora(j.fecha)}`].filter(Boolean).join(' · ')}</p>
-    ${!yo ? html`<${Acceso} titulo="Entra para sentarte" nota="Crea tu cuenta y elige tu sitio en la mesa."/>` : html`<h2>¿Quién eres?</h2>
+    ${!yo ? html`<${Acceso} titulo="Entra para sentarte" nota="Crea tu cuenta y elige tu sitio en la mesa."/><${Ayuda} rol="invitado"/>` : html`<h2>¿Quién eres?</h2>
     <ul class="buhos elegir">${j.comensales.map((c) => html`<li key=${c.id}><button disabled=${c.vinculado} class=${quien?.id === c.id ? 'on' : ''} onClick=${() => { setQuien(c); setNuevo(null); }}>
       <${Mochuelin} de=${cara(c)} animo=${quien?.id === c.id ? 'feliz' : c.vinculado ? 'dormido' : 'normal'}/><span>${c.nombre}</span>${c.vinculado && html`<small>ya está dentro</small>`}</button></li>`)}
       <li><button class=${nuevo !== null ? 'on' : ''} onClick=${() => { setNuevo(yo?.nombre || ''); setQuien(null); }}><b class="mas" aria-hidden="true">+</b><span>No estoy</span></button></li></ul>
@@ -323,6 +324,7 @@ function Preparando({ j, yo, accion, seccion, pon }) {
           : html`<div class="vacio"><${Mochuelin} animo="feliz"/><p>Todo listo. Cuando el anfitrión empiece, esta pantalla cobra vida.</p></div>`}`}`}
     ${tab === 'mesa' && html`${alergias}<${Mesa} j=${j} yo=${yo} accion=${accion} invitar=${() => setInv(true)}/>`}
     ${tab === 'despensa' && html`<${Despensa} j=${j} yo=${yo} accion=${accion}/>`}
+    <${Ayuda} rol=${yo.anfitrion ? 'anfitrion' : 'invitado'}/>
     <nav class="tabs" aria-label="Secciones">${[['menu', '🍽️', 'Menú', pend], ['mesa', '🦉', 'Mesa', 0], ['despensa', '🍷', 'Despensa', 0]].map(([k, e, t, b]) => html`<button aria-current=${tab === k ? 'page' : null} class=${tab === k ? 'on' : ''} onClick=${() => { setTab(k); scrollTo(0, 0); }}><i aria-hidden="true">${e}</i>${t}${b > 0 && html`<b class="globo" aria-label=${b + ' pendientes'}>${b}</b>`}</button>`)}</nav>
     ${ed && html`<${EditarPlato} j=${j} plato=${ed.id ? ed : null} cerrar=${() => setEd(null)} accion=${accion}/>`}${inv && html`<${Invitar} j=${j} cerrar=${() => setInv(false)}/>`}${al && html`<${MisAlergias} codigo=${j.codigo} hecho=${pon} cerrar=${() => setAl(false)}/>`}</main>`;
 }
@@ -347,7 +349,7 @@ function Directo({ j, yo, accion, recuerdo }) {
       <p class="cuenta">${p.n_votos >= votan ? '¡Han votado todos!' : `${p.n_votos} de ${votan} han votado`}</p></section>`}
     ${!j.votando && j.votaciones && !yo.anfitrion && html`<p class="flojo">${p.n_votos ? 'Votación cerrada. El resultado, al final.' : 'Come tranquilo. La votación se abre enseguida.'}</p>`}
     ${yo.anfitrion && html`<div class="mandos">${j.votaciones && (j.votando ? html`<${Boton} clase=${p.n_votos >= votan ? 'gordo' : 'claro'} hacer=${() => accion('cerrar_votos')}>Cerrar la votación<//>` : html`<${Boton} clase=${p.n_votos ? 'claro' : 'gordo'} hacer=${() => accion('abrir_votos')}>${p.n_votos ? 'Reabrir la votación' : 'Abrir la votación'}<//>`)}
-      ${!j.votando && html`<${Boton} clase=${!j.votaciones || p.n_votos ? 'gordo' : 'claro'} hacer=${seguir}>${sig ? html`Siguiente: ${sig.titulo}` : especiales ? 'Votaciones especiales' : 'Terminar la jornada'}<//>`}</div>`}</main>`;
+      ${!j.votando && html`<${Boton} clase=${!j.votaciones || p.n_votos ? 'gordo' : 'claro'} hacer=${seguir}>${sig ? html`Siguiente: ${sig.titulo}` : especiales ? 'Votaciones especiales' : 'Terminar la jornada'}<//>`}</div>`}<${Ayuda} rol=${yo.anfitrion ? 'anfitrion' : 'invitado'}/></main>`;
 }
 function Confeti() {
   const r = useRef();
@@ -512,6 +514,7 @@ function App() {
   return html`${r === 'privacidad' ? html`<${Privacidad}/>`
     : r === 'condiciones' ? html`<${Condiciones}/>`
     : r === 'j' && c ? html`<${Jornada} key=${c + (demo ? '' : yo?.email)} codigo=${c.toLowerCase()} seccion=${l}/>`
+    : r === 'guia' ? html`<${Vuelve}/><main class="pagina-guia"><h1>Cómo funciona</h1><${Guia} rol=${yo?.jornadas?.length && yo.jornadas.every((x) => x.anfitrion) ? 'anfitrion' : 'invitado'}/></main>`
     : r === 'ejemplo' ? html`<${Ejemplo}/>`
     : r === 'nueva' ? (falta ? pideCuenta : html`<${Crear}/>`)
     : r === 'cuenta' ? (falta ? pideCuenta : html`<${MiCuenta} yo=${yo}/>`)
@@ -521,7 +524,7 @@ function App() {
 }
 // Volver de las páginas legales: a la última pantalla de Mochuelín, o al inicio si se llegó desde un enlace
 let antes = '';
-addEventListener('hashchange', (e) => { const h = new URL(e.oldURL).hash; if (!/^#\/(privacidad|condiciones)|\/llave\/|token=/.test(h)) antes = h; });
+addEventListener('hashchange', (e) => { const h = new URL(e.oldURL).hash; if (!/^#\/(privacidad|condiciones|guia)|\/llave\/|token=/.test(h)) antes = h; });
 function Vuelve() {
   useLayoutEffect(() => { scrollTo({ top: 0, behavior: 'instant' }); }, []);
   return html`<${Barra} volver=${() => { location.hash = antes || '#/'; }} texto=${antes.length > 2 ? 'Volver' : 'Inicio'}/>`;

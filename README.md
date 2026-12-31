@@ -25,7 +25,8 @@ Letras: Google Fonts (licencia OFL y Apache). Bibliotecas: Preact, HTM y qrcode-
 - `supabase/functions/jg-cuenta`: correo y contraseña (un código solo para confirmar o recuperar), entrada con Google, envío de notificaciones. Sin verificación de JWT. Secretos: `MOCHUELIN_RESEND_KEY` y, para Google, `MOCHUELIN_GOOGLE_ID`.
 - `pg_cron` llama a la función cada 15 minutos para los recordatorios.
 - `js/direccion.js`: sugerencias de direcciones con CartoCiudad (IGN, CC BY 4.0).
-- Pruebas: `tests/servidor.mjs` (con `FUNCION` apuntando a la función compilada), `tests/reglas.mjs` y `tests/avisos.mjs`.
+- Pruebas: `tests/servidor.mjs` (con `FUNCION` apuntando a la función compilada), `tests/reglas.mjs`, `tests/avisos.mjs`, `tests/estadisticas.mjs` y `tests/guia.mjs`.
+- Guía de uso (`#/guia`) en `js/guia.js`: si cambia el texto de un botón, `node tests/guia.mjs` avisa.
 
 ## Avatares
 
