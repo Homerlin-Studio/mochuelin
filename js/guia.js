@@ -70,6 +70,7 @@ const PASOS = {
       ['sobre', 'Invita a tu gente', 'En «Mesa», toca «Invitar» y manda el enlace o enseña el código QR.'],
       ['plato', 'Pon también tu plato', 'Tú también cocinas y concursas: «Añadir mi plato», con su canción.'],
       ['responde', 'Responde a lo que te piden', 'Lo verás en «Te piden». Contesta «Sin problema» o «Hay un problema».'],
+      ['campana', 'Da un toque a quien falta', '«Recordar a quien falta» avisa solo a quien no tiene plato. Mochuelín también lo hace 5 días y 1 día antes.'],
       ['mesa', 'Cuida la mesa', 'Mira las alergias. Toca a un invitado para liberar su nombre o quitarlo de la mesa.'],
       ['carta', 'Cierra el menú y elige la carta', 'Con todos los platos, toca «Cerrar el menú». Elige diseño y descárgala para imprimir.'],
     ],

@@ -308,6 +308,9 @@ function Preparando({ j, yo, accion, seccion, pon }) {
     if (pend && !await pregunta(`Tienes ${plural(pend, 'petición', 'peticiones')} sin responder. ¿Cerrar igualmente?`)) return;
     await accion('cerrar', { orden: ordenar(j.platos).map((p) => p.id) }); scrollTo(0, 0);
   };
+  // Cuántos han entrado y no tienen plato: solo el número, nunca quiénes
+  const avisables = !cerrada && j.recordar?.faltan || 0; const hace = j.recordar?.ultimo && Date.now() - new Date(j.recordar.ultimo) < 6 * 36e5;
+  const recordar = async () => { if (!await pregunta(`${avisables === 1 ? 'Le llegará un aviso a la persona que ha entrado y aún no tiene' : `Les llegará un aviso a las ${avisables} personas que han entrado y aún no tienen`} plato. ¿Lo envío?`, 'Enviar aviso')) return; const r = await api(j.codigo).recordar(j.codigo, llave(j.codigo)); pon(r); aviso(`Aviso enviado a ${plural(r.recordados, 'persona', 'personas')}`); };
   const grupo = (t) => j.platos.filter((p) => p.tipo === t); const mueve = cerrada && yo.anfitrion && j.orden_modo === 'anfitrion' ? mover : null;
   // Se pregunta una vez al llegar; si no se contesta queda el botón en el menú
   const [al, setAl] = useState(false); const falta = !!j.alergias && !j.alergias_dicho;
@@ -317,6 +320,7 @@ function Preparando({ j, yo, accion, seccion, pon }) {
     ${tab === 'menu' && html`<${Llegar} j=${j}/>${alergias}${yo.anfitrion && html`<${Peticiones} j=${j} accion=${accion}/>`}
       ${!cerrada && html`<section><h2>El menú se está cocinando</h2>
         <div class="avance"><i style=${`width:${100 * han / j.comensales.length}%`}></i><span>${han} de ${j.comensales.length} ya traen plato</span></div>
+        ${avisables > 0 && (hace ? html`<p class="flojo centro">🔔 Aviso enviado ${cuando(j.recordar.ultimo).toLowerCase()}. Puedes repetirlo pasadas 6 horas.</p>` : html`<${Boton} clase="claro" hacer=${recordar}>🔔 Recordar a quien falta<//>`)}
         ${(!j.un_plato || !mios.length) && html`<button class="boton gordo" onClick=${() => setEd({})}>${mios.length ? 'Añadir otro plato' : 'Añadir mi plato'}</button>`}
         ${!j.platos.length ? html`<div class="vacio"><${Mochuelin} animo="sorpresa"/><p>Todavía no hay nada en el fuego. ¿Empiezas tú?</p></div>` : html`<ul class="platos">${[...mios, ...j.platos.filter((p) => !p.mio)].map((p) => html`<${TarjetaPlato} key=${p.id} j=${j} p=${p} editar=${setEd}/>`)}</ul>`}
         ${yo.anfitrion && j.platos.length > 0 && html`<div class="cierre"><p>¿Estamos todos? Al cerrar, ${j.orden_modo === 'sistema' ? 'Mochuelín ordena los platos' : 'ordenas los platos'} y eliges la carta.</p><${Boton} clase="gordo noche" hacer=${cerrar}>Cerrar el menú<//></div>`}</section>`}
