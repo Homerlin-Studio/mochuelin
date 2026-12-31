@@ -237,7 +237,7 @@ function Invitar({ j, cerrar }) {
 }
 function Mesa({ j, yo, accion, invitar }) {
   const [n, setN] = useState(''); const [ab, setAb] = useState(null); const c = ab && j.comensales.find((x) => x.id === ab); const calla = secreto(j);
-  return html`<section><h2>La mesa</h2>${calla && html`<p class="flojo sorpresa">${apuntados(j, ' comensales')}.<br/>🤫 Quién ha hecho cada plato se descubre al final.</p>`}<ul class="buhos">${j.comensales.map((x) => { const cuerpo = html`<${Mochuelin} de=${cara(x)} animo=${!x.vinculado ? 'dormido' : !calla && x.platos ? 'feliz' : 'normal'}/><span>${x.nombre}</span>
+  return html`<section><h2>La mesa</h2>${calla && html`<p class="flojo sorpresa">${apuntados(j, ' comensales')}.<span>🤫 Quién ha hecho cada plato se descubre al final.</span></p>`}<ul class="buhos">${j.comensales.map((x) => { const cuerpo = html`<${Mochuelin} de=${cara(x)} animo=${!x.vinculado ? 'dormido' : !calla && x.platos ? 'feliz' : 'normal'}/><span>${x.nombre}</span>
       <small>${x.anfitrion && 'anfitrión, '}${x.id === yo.id ? 'eres tú' : !x.vinculado ? 'aún no ha entrado' : calla ? 'en la mesa' : x.platos ? 'trae ' + plural(x.platos, 'plato', 'platos') : 'pensando plato'}</small>`;
       return html`<li key=${x.id}>${yo.anfitrion && !x.anfitrion ? html`<button onClick=${() => setAb(x.id)}>${cuerpo}</button>` : cuerpo}</li>`; })}</ul>
     <button class="boton gordo" onClick=${invitar}>Invitar</button>
