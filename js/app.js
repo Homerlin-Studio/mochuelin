@@ -63,6 +63,10 @@ const Cancion = ({ c }) => c && html`<p class="cancion"><span aria-hidden="true"
 const cara = (c) => c.avatar || '~' + c.id;
 const autorDe = (j, p) => (p.autor ? j.comensales.find((c) => c.id === p.autor) : null);
 
+// Con «Sorpresa al final» no se dice quién ha traído ya su plato: justo después del aviso delataría al autor. Solo cuántos.
+const secreto = (j) => j.autoria !== 'nombre' && j.estado !== 'terminada';
+const conPlato = (j) => j.con_plato ?? j.comensales.filter((c) => c.platos).length;
+
 // Una jornada empezada se quita solo de la lista propia. Sin 007 en la base (yo.conserva) se borraría para todos
 const conserva = () => !!cuenta.miCuenta()?.conserva;
 const QUITAR = (casa, estado) => `¿Quitar la jornada de tu lista? ${casa && estado === 'directo' ? 'Se dará por terminada. ' : ''}Los demás la conservan, pero tú perderás el recuerdo.`;
@@ -93,7 +97,7 @@ function Portada({ yo }) {
 // ══════════ CREAR ══════════
 function Reglas({ d, set }) {
   return html`<${Opciones} titulo="¿Se sabe de quién es cada plato?" valor=${d.autoria} cambia=${(v) => set({ autoria: v })} lista=${[
-      ['nombre', 'Sí, desde el principio'], ['final', 'Sorpresa al final', 'Anónimos durante la cena. Los nombres salen en el podio, para todos']]}/>
+      ['final', 'Sorpresa al final', 'Anónimos hasta el podio. Entonces salen los nombres, para todos'], ['nombre', 'Sí, desde el principio']]}/>
     <${Interruptor} si=${d.votaciones} cambia=${(v) => set({ votaciones: v })} titulo="Concurso con votaciones" nota="Cada plato recibe de 1 a 5 estrellas Mochuelín"/>
     ${d.votaciones && html`<${Interruptor} si=${d.votos_anonimos} cambia=${(v) => set({ votos_anonimos: v })} titulo="Votos secretos" nota=${d.votos_anonimos ? 'Nadie sabrá quién votó qué' : 'Al final se ve quién votó qué'}/>`}
     <${Interruptor} si=${d.un_plato} cambia=${(v) => set({ un_plato: v })} titulo="Un solo plato por persona" nota=${d.un_plato ? null : 'Ahora cada uno trae los que quiera'}/>
@@ -102,7 +106,7 @@ function Reglas({ d, set }) {
 }
 function Crear() {
   const [paso, setPaso] = useState(0); const [n, setN] = useState('');
-  const [d, setD] = useState({ nombre: '', anfitrion: cuenta.miCuenta()?.nombre || '', fecha: '', lugar: '', mapa: '', comensales: [], autoria: 'nombre', votaciones: true, votos_anonimos: true, un_plato: false, orden_modo: 'sistema' });
+  const [d, setD] = useState({ nombre: '', anfitrion: cuenta.miCuenta()?.nombre || '', fecha: '', lugar: '', mapa: '', comensales: [], autoria: 'final', votaciones: true, votos_anonimos: true, un_plato: false, orden_modo: 'sistema' });
   const set = (x) => setD((a) => ({ ...a, ...x }));
   const sumar = () => { const t = n.trim(); if (!t) return true; if ([d.anfitrion, ...d.comensales].some((c) => c.trim().toLowerCase() === t.toLowerCase())) { aviso('Ese nombre ya está en la mesa.', true); return false; } set({ comensales: [...d.comensales, t] }); setN(''); return true; };
   const sigue = (e) => { e?.preventDefault(); setPaso(paso + 1); scrollTo(0, 0); };
@@ -231,9 +235,9 @@ function Invitar({ j, cerrar }) {
     <${Boton} clase="texto" hacer=${() => copiar(enlaceInv(j), 'Enlace copiado')}>Copiar enlace<//>`}<//>`;
 }
 function Mesa({ j, yo, accion, invitar }) {
-  const [n, setN] = useState(''); const [ab, setAb] = useState(null); const c = ab && j.comensales.find((x) => x.id === ab);
-  return html`<section><h2>La mesa</h2><ul class="buhos">${j.comensales.map((x) => { const cuerpo = html`<${Mochuelin} de=${cara(x)} animo=${!x.vinculado ? 'dormido' : x.platos ? 'feliz' : 'normal'}/><span>${x.nombre}</span>
-      <small>${x.anfitrion && 'anfitrión, '}${x.id === yo.id ? 'eres tú' : !x.vinculado ? 'aún no ha entrado' : x.platos ? 'trae ' + plural(x.platos, 'plato', 'platos') : 'pensando plato'}</small>`;
+  const [n, setN] = useState(''); const [ab, setAb] = useState(null); const c = ab && j.comensales.find((x) => x.id === ab); const calla = secreto(j);
+  return html`<section><h2>La mesa</h2>${calla && html`<p class="flojo sorpresa">🤫 ${conPlato(j)} de ${j.comensales.length} ya traen plato. Quiénes son, sorpresa hasta el final.</p>`}<ul class="buhos">${j.comensales.map((x) => { const cuerpo = html`<${Mochuelin} de=${cara(x)} animo=${!x.vinculado ? 'dormido' : !calla && x.platos ? 'feliz' : 'normal'}/><span>${x.nombre}</span>
+      <small>${x.anfitrion && 'anfitrión, '}${x.id === yo.id ? 'eres tú' : !x.vinculado ? 'aún no ha entrado' : calla ? 'en la mesa' : x.platos ? 'trae ' + plural(x.platos, 'plato', 'platos') : 'pensando plato'}</small>`;
       return html`<li key=${x.id}>${yo.anfitrion && !x.anfitrion ? html`<button onClick=${() => setAb(x.id)}>${cuerpo}</button>` : cuerpo}</li>`; })}</ul>
     <button class="boton gordo" onClick=${invitar}>Invitar</button>
     ${!yo.anfitrion && j.avisos && ['abierta', 'cerrada'].includes(j.estado) && html`<${Boton} clase="texto" hacer=${async () => {
@@ -296,11 +300,11 @@ function Preparando({ j, yo, accion, seccion, pon }) {
   const [tab, setTab] = useState(SECCIONES.includes(seccion) ? seccion : 'menu');
   useEffect(() => { if (!SECCIONES.includes(seccion)) return; atiende(j.codigo); setTab(seccion); scrollTo(0, 0); }, [seccion]);
   const [ed, setEd] = useState(null); const [inv, setInv] = useState(() => { const r = guarda.lee('recien') === j.codigo && !esDemo(j.codigo); if (r) guarda.pon('recien', null); return r; });
-  const mios = j.platos.filter((p) => p.mio); const cerrada = j.estado === 'cerrada'; const han = j.comensales.filter((c) => c.platos).length; const faltan = j.comensales.filter((c) => !c.platos);
+  const mios = j.platos.filter((p) => p.mio); const cerrada = j.estado === 'cerrada'; const han = conPlato(j); const faltan = j.comensales.length - han;
   const pend = yo.anfitrion ? j.platos.filter((p) => p.peticion_estado === 'pendiente').length : 0;
   const mover = (i, s) => { const o = j.platos.map((p) => p.id); [o[i], o[i + s]] = [o[i + s], o[i]]; intenta(() => accion('ordenar', { orden: o })); };
   const cerrar = async () => {
-    if (faltan.length && !await pregunta(`Aún no traen plato: ${y(faltan.map((c) => c.nombre))}. ¿Cerrar el menú igualmente?`)) return;
+    if (faltan > 0 && !await pregunta(`${secreto(j) ? `Aún ${faltan === 1 ? 'falta 1 persona' : `faltan ${faltan} personas`} por traer plato` : `Aún no traen plato: ${y(j.comensales.filter((c) => !c.platos).map((c) => c.nombre))}`}. ¿Cerrar el menú igualmente?`)) return;
     if (pend && !await pregunta(`Tienes ${plural(pend, 'petición', 'peticiones')} sin responder. ¿Cerrar igualmente?`)) return;
     await accion('cerrar', { orden: ordenar(j.platos).map((p) => p.id) }); scrollTo(0, 0);
   };
