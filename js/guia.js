@@ -66,7 +66,7 @@ const PASOS = {
   anfitrion: {
     antes: [
       ['monta', 'Monta la jornada', 'Toca «Montar una jornada» y pon nombre, día, hora y dirección.'],
-      ['reglas', 'Pon las reglas', 'Platos con nombre o sorpresa, votos secretos, cuántos platos y quién los ordena. Luego se cambian en «Ajustes».'],
+      ['reglas', 'Pon las reglas', 'Si se sabe de quién es cada plato o se descubre al final, votos secretos, cuántos platos y quién los ordena. Luego se cambian en «Ajustes».'],
       ['sobre', 'Invita a tu gente', 'En «Mesa», toca «Invitar» y manda el enlace o enseña el código QR.'],
       ['plato', 'Pon también tu plato', 'Tú también cocinas y concursas: «Añadir mi plato», con su canción.'],
       ['responde', 'Responde a lo que te piden', 'Lo verás en «Te piden». Contesta «Sin problema» o «Hay un problema».'],

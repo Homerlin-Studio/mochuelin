@@ -64,6 +64,7 @@ const cara = (c) => c.avatar || '~' + c.id;
 const autorDe = (j, p) => (p.autor ? j.comensales.find((c) => c.id === p.autor) : null);
 
 // Con «Sorpresa al final» no se dice quién ha traído ya su plato: justo después del aviso delataría al autor. Solo cuántos.
+const apuntados = (j, que = '') => { const n = conPlato(j); return n ? `${n} de ${j.comensales.length}${que} ya ${n === 1 ? 'ha' : 'han'} apuntado su plato` : 'Todavía nadie ha apuntado su plato'; };
 const secreto = (j) => j.autoria !== 'nombre' && j.estado !== 'terminada';
 const conPlato = (j) => j.con_plato ?? j.comensales.filter((c) => c.platos).length;
 
@@ -236,7 +237,7 @@ function Invitar({ j, cerrar }) {
 }
 function Mesa({ j, yo, accion, invitar }) {
   const [n, setN] = useState(''); const [ab, setAb] = useState(null); const c = ab && j.comensales.find((x) => x.id === ab); const calla = secreto(j);
-  return html`<section><h2>La mesa</h2>${calla && html`<p class="flojo sorpresa">🤫 ${conPlato(j)} de ${j.comensales.length} ya traen plato. Quiénes son, sorpresa hasta el final.</p>`}<ul class="buhos">${j.comensales.map((x) => { const cuerpo = html`<${Mochuelin} de=${cara(x)} animo=${!x.vinculado ? 'dormido' : !calla && x.platos ? 'feliz' : 'normal'}/><span>${x.nombre}</span>
+  return html`<section><h2>La mesa</h2>${calla && html`<p class="flojo sorpresa">${apuntados(j, ' comensales')}.<br/>🤫 Quién ha hecho cada plato se descubre al final.</p>`}<ul class="buhos">${j.comensales.map((x) => { const cuerpo = html`<${Mochuelin} de=${cara(x)} animo=${!x.vinculado ? 'dormido' : !calla && x.platos ? 'feliz' : 'normal'}/><span>${x.nombre}</span>
       <small>${x.anfitrion && 'anfitrión, '}${x.id === yo.id ? 'eres tú' : !x.vinculado ? 'aún no ha entrado' : calla ? 'en la mesa' : x.platos ? 'trae ' + plural(x.platos, 'plato', 'platos') : 'pensando plato'}</small>`;
       return html`<li key=${x.id}>${yo.anfitrion && !x.anfitrion ? html`<button onClick=${() => setAb(x.id)}>${cuerpo}</button>` : cuerpo}</li>`; })}</ul>
     <button class="boton gordo" onClick=${invitar}>Invitar</button>
@@ -304,7 +305,7 @@ function Preparando({ j, yo, accion, seccion, pon }) {
   const pend = yo.anfitrion ? j.platos.filter((p) => p.peticion_estado === 'pendiente').length : 0;
   const mover = (i, s) => { const o = j.platos.map((p) => p.id); [o[i], o[i + s]] = [o[i + s], o[i]]; intenta(() => accion('ordenar', { orden: o })); };
   const cerrar = async () => {
-    if (faltan > 0 && !await pregunta(`${secreto(j) ? `Aún ${faltan === 1 ? 'falta 1 persona' : `faltan ${faltan} personas`} por traer plato` : `Aún no traen plato: ${y(j.comensales.filter((c) => !c.platos).map((c) => c.nombre))}`}. ¿Cerrar el menú igualmente?`)) return;
+    if (faltan > 0 && !await pregunta(`${secreto(j) ? `Aún ${faltan === 1 ? 'falta 1 persona' : `faltan ${faltan} personas`} por apuntar su plato` : `Aún no han apuntado su plato: ${y(j.comensales.filter((c) => !c.platos).map((c) => c.nombre))}`}. ¿Cerrar el menú igualmente?`)) return;
     if (pend && !await pregunta(`Tienes ${plural(pend, 'petición', 'peticiones')} sin responder. ¿Cerrar igualmente?`)) return;
     await accion('cerrar', { orden: ordenar(j.platos).map((p) => p.id) }); scrollTo(0, 0);
   };
@@ -319,7 +320,7 @@ function Preparando({ j, yo, accion, seccion, pon }) {
   return html`<main class="jornada">
     ${tab === 'menu' && html`<${Llegar} j=${j}/>${alergias}${yo.anfitrion && html`<${Peticiones} j=${j} accion=${accion}/>`}
       ${!cerrada && html`<section><h2>El menú se está cocinando</h2>
-        <div class="avance"><i style=${`width:${100 * han / j.comensales.length}%`}></i><span>${han} de ${j.comensales.length} ya traen plato</span></div>
+        <div class="avance"><i style=${`width:${100 * han / j.comensales.length}%`}></i><span>${apuntados(j)}</span></div>
         ${avisables > 0 && (hace ? html`<p class="flojo centro">🔔 Aviso enviado ${cuando(j.recordar.ultimo).toLowerCase()}. Puedes repetirlo pasadas 6 horas.</p>` : html`<${Boton} clase="claro" hacer=${recordar}>🔔 Recordar a quien falta<//>`)}
         ${(!j.un_plato || !mios.length) && html`<button class="boton gordo" onClick=${() => setEd({})}>${mios.length ? 'Añadir otro plato' : 'Añadir mi plato'}</button>`}
         ${!j.platos.length ? html`<div class="vacio"><${Mochuelin} animo="sorpresa"/><p>Todavía no hay nada en el fuego. ¿Empiezas tú?</p></div>` : html`<ul class="platos">${[...mios, ...j.platos.filter((p) => !p.mio)].map((p) => html`<${TarjetaPlato} key=${p.id} j=${j} p=${p} editar=${setEd}/>`)}</ul>`}
