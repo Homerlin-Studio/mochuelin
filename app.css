@@ -268,6 +268,6 @@ body[data-fase=noche] .jornada .rotulo,body[data-fase=noche] .directo .rotulo{ba
 .g-trucos ul{display:grid;gap:10px}
 .flojo.sorpresa, .flojo.sorpresa span { text-wrap: balance; } .flojo.sorpresa span { display: block; }
 
-/* Ingredientes principales */
-.ingredientes-campo .sumar{flex-basis:100%}.ingredientes-campo p{flex-basis:100%;margin:0}.ingredientes-campo .on span{opacity:.6;margin-left:4px}
+/* Qué plato es */
+.clase-campo>.sumar,.clase-campo>p,.clase-campo>[role=status]{flex-basis:100%;margin:0}.clase-campo .on span{opacity:.6;margin-left:4px}.chips .cogida{background:none;border:2.5px dashed #C98FA5;color:#6A3551;font-weight:600;cursor:not-allowed}
 .repe{background:var(--mostaza);color:var(--tinta);border-radius:18px;padding:12px 16px;display:flex;gap:12px;align-items:flex-start;margin:0;line-height:1.35;animation:entra-t .3s ease-out}.repe i{font-style:normal;font-size:1.5rem;line-height:1.1}.repe b{display:block}.repe span{overflow-wrap:anywhere;min-width:0}

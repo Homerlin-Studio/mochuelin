@@ -1,7 +1,7 @@
 // Jornada de prueba: el mismo comportamiento que el servidor, pero en este móvil
 // y con amigos de mentira que se apuntan, cocinan y votan solos.
 import { guarda } from './api.js';
-import { coinciden } from './ingredientes.js';
+import { conocida, claseDe, misma } from './clases.js';
 
 const falla = (m) => { throw Object.assign(new Error(m), { nuestro: true }); };
 const id = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
@@ -10,24 +10,24 @@ const lee = (c) => guarda.lee('demo:' + c, null);
 const pon = (j) => { j.rev++; guarda.pon('demo:' + j.codigo, j); };
 
 const RECETAS = [
-  { tipo: 'principal', categoria: 'mar', titulo: 'Mejillón sobre puré de coliflor', ingredientes: ['Mejillones', 'Coliflor'], como_comer: 'De un solo bocado, para fundir la suavidad del puré con la intensidad del mejillón.', cancion: { id: null, titulo: 'Mediterráneo', artista: 'Joan Manuel Serrat' }, peticion: 'Un golpe de horno, 5 minutos a 200 grados' },
+  { tipo: 'principal', categoria: 'mar', titulo: 'Mejillón sobre puré de coliflor', como_comer: 'De un solo bocado, para fundir la suavidad del puré con la intensidad del mejillón.', cancion: { id: null, titulo: 'Mediterráneo', artista: 'Joan Manuel Serrat' }, peticion: 'Un golpe de horno, 5 minutos a 200 grados' },
   { tipo: 'principal', categoria: 'frio', titulo: 'Salmorejo con helado de aceite', como_comer: 'Empieza por el borde y llega al helado sin prisa.', cancion: { id: null, titulo: 'Entre dos aguas', artista: 'Paco de Lucía' } },
   { tipo: 'postre', categoria: 'choco', titulo: 'Coulant que tiembla', como_comer: 'Rompe el centro y cuenta hasta tres.', cancion: { id: null, titulo: 'Je veux', artista: 'Zaz' }, peticion: 'Microondas, 30 segundos justo antes de servir' },
-  { tipo: 'principal', categoria: 'bocado', titulo: 'Croquetas de la abuela Pili', ingredientes: ['Jamón', 'Leche'], como_comer: 'Con los dedos. Está permitido repetir.', cancion: { id: null, titulo: 'Un ramito de violetas', artista: 'Cecilia' } },
-  { tipo: 'principal', categoria: 'carne', titulo: 'Carrillera al vino tinto', ingredientes: ['Ternera'], como_comer: 'Sin cuchillo: si hace falta, la he hecho mal.', cancion: { id: null, titulo: 'Feeling Good', artista: 'Nina Simone' }, peticion: 'Siete platos hondos' },
+  { tipo: 'principal', categoria: 'bocado', titulo: 'Croquetas de la abuela Pili', como_comer: 'Con los dedos. Está permitido repetir.', cancion: { id: null, titulo: 'Un ramito de violetas', artista: 'Cecilia' } },
+  { tipo: 'principal', categoria: 'carne', titulo: 'Carrillera al vino tinto', como_comer: 'Sin cuchillo: si hace falta, la he hecho mal.', cancion: { id: null, titulo: 'Feeling Good', artista: 'Nina Simone' }, peticion: 'Siete platos hondos' },
   { tipo: 'postre', categoria: 'fruta', titulo: 'Piña asada con lima', como_comer: null, cancion: { id: null, titulo: 'Macarena', artista: 'Los del Río' } },
-  { tipo: 'principal', categoria: 'arroz', titulo: 'Arroz meloso de setas', ingredientes: ['Arroz', 'Setas'], como_comer: 'De fuera hacia dentro, que quema.', cancion: { id: null, titulo: 'La flaca', artista: 'Jarabe de Palo' } },
+  { tipo: 'principal', categoria: 'arroz', titulo: 'Arroz meloso de setas', como_comer: 'De fuera hacia dentro, que quema.', cancion: { id: null, titulo: 'La flaca', artista: 'Jarabe de Palo' } },
 ];
 const APORTES = ['Una botella de vino tinto', '6 cervezas', 'Patatas fritas y aceitunas', 'Pan de pueblo', 'Hielo, mucho hielo'];
 
 function vista(j) {
   const yo = j.comensales.find((c) => c.id === j.yo);
   const fin = j.estado === 'terminada';
-  return { con_ingredientes: true, ...structuredClone({ ...j, votos: undefined, fotos: undefined, bots: undefined }),
+  return { clases: [...new Set(j.platos.map((p) => p.clase).filter(Boolean))].sort(), ...structuredClone({ ...j, votos: undefined, fotos: undefined, bots: undefined }),
     comensales: j.comensales.map((c) => ({ ...c, platos: j.platos.filter((p) => p.comensal === c.id).length })),
     platos: [...j.platos].sort((a, b) => (a.orden ?? 99) - (b.orden ?? 99) || (a.id < b.id ? -1 : 1)).map((p) => {
       const v = Object.entries(j.votos[p.id] || {}); const mio = p.comensal === j.yo;
-      return { ...p, comensal: undefined, mio, ingredientes: mio ? p.ingredientes : null,
+      return { ...p, comensal: undefined, mio, clase: mio ? p.clase : null,
         autor: mio || j.autoria === 'nombre' || fin ? p.comensal : null,
         peticion: yo.anfitrion || mio ? p.peticion : null,
         mi_voto: j.votos[p.id]?.[j.yo] ?? null, n_votos: v.length,
@@ -47,8 +47,8 @@ function bots(j) {
     if (!c) return;
     j.bots.sig = ahora + 1800;
     if (!c.vinculado) { c.vinculado = true; pon(j); return; }
-    const r = RECETAS[j.bots.hecho.length % RECETAS.length];
-    j.platos.push({ id: id(), comensal: c.id, foto: null, orden: null, servido: null, peticion: null, peticion_respuesta: null, ...r, peticion_estado: r.peticion ? 'pendiente' : null });
+    const libres = RECETAS.filter((x) => !j.platos.some((p) => misma(p.clase, conocida(x.titulo)))); const r = (libres.length ? libres : RECETAS)[j.bots.hecho.length % (libres.length || RECETAS.length)];
+    j.platos.push({ id: id(), comensal: c.id, foto: null, orden: null, servido: null, peticion: null, peticion_respuesta: null, ...r, clase: conocida(r.titulo), peticion_estado: r.peticion ? 'pendiente' : null });
     if (j.bots.hecho.length < APORTES.length) j.aportes.push({ id: id(), comensal: c.id, texto: APORTES[j.bots.hecho.length] });
     j.bots.hecho.push(c.id); pon(j);
   } else if (j.estado === 'directo' && j.votando) {
@@ -62,7 +62,6 @@ function bots(j) {
 }
 
 export const demo = {
-  async repetidos(codigo, token, lista) { const j = lee(codigo); return coinciden(lista, j.platos.filter((p) => p.comensal !== j.yo)); },
   async crear(d) {
     if (!limpio(d.nombre)) falla('Ponle nombre a la jornada.');
     if (!limpio(d.anfitrion)) falla('Falta tu nombre.');
@@ -98,13 +97,16 @@ export const demo = {
         abierta();
         if (!limpio(d.titulo)) falla('Tu plato necesita un nombre.');
         const pet = limpio(d.peticion);
-        let q = p;
+        let q = p; const cl = claseDe(d.clase); const s = conocida(d.titulo);
+        const libre = (t) => { if (t && j.platos.some((x) => x !== p && misma(x.clase, t))) falla(`«${t}» ya está cogido en esta jornada. Elige otro plato.`); };
+        if (!p && !cl) falla('Di qué plato es.');
+        if (!misma(cl, p?.clase)) libre(cl); if (s !== conocida(p?.titulo) && !misma(s, cl)) libre(s);
         if (!q) {
           if (j.un_plato && j.platos.some((x) => x.comensal === j.yo)) falla('En esta jornada cada comensal trae un solo plato.');
           q = { id: id(), comensal: j.yo, foto: null, orden: null, servido: null }; j.platos.push(q);
         }
         if (pet !== (q.peticion ?? null)) { q.peticion_estado = pet ? 'pendiente' : null; q.peticion_respuesta = null; }
-        Object.assign(q, { tipo: d.tipo, titulo: d.titulo.trim(), ingredientes: d.ingredientes || q.ingredientes || [], como_comer: limpio(d.como_comer), categoria: d.categoria, cancion: d.cancion, peticion: pet });
+        Object.assign(q, { tipo: d.tipo, titulo: d.titulo.trim(), clase: cl || q.clase || null, como_comer: limpio(d.como_comer), categoria: d.categoria, cancion: d.cancion, peticion: pet });
         if ('foto' in d) { delete j.fotos[q.foto]; q.foto = d.foto ? id() : null; if (d.foto) j.fotos[q.foto] = d.foto; }
       },
       plato_borrar() { abierta(); j.platos = j.platos.filter((x) => x.id !== d.id || x.comensal !== j.yo); },

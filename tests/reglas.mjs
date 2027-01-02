@@ -6,12 +6,12 @@ const no = (p, re) => assert.rejects(p, (e) => { assert.match(e.message, re); re
 const ok = (t) => console.log('✓', t);
 // Cada persona es una cuenta. Se abren como lo hace la función jg-cuenta cuando ya ha comprobado el correo.
 const srv = async (fn, a) => { const r = await fetch(U + fn, { method: 'POST', headers: { apikey: 'servicio', 'Content-Type': 'application/json' }, body: JSON.stringify(a) }); return r.json(); };
-const marca = Date.now(); let nc = 0;
+const marca = Date.now(); let nc = 0; let np = 0;
 const cuenta = async (nombre = 'Alguien') => (await srv('jg_srv_google', { correo: `c${++nc}.${marca}@prueba.es`, nombre })).sesion;
 const entra = async (a) => { const token = await cuenta(); return { ...await f('jg_entrar', { ...a, sesion: token }), token }; };
 const jornada = async (x = {}) => { const token = await cuenta('Ana'); const h = await f('jg_crear', { sesion: token, datos: { fecha: '2030-01-01T20:00:00Z', nombre: 'Prueba', anfitrion: 'Ana', comensales: ['Bea', 'Ciro', 'bea', ' '], autoria: 'final', votaciones: true, votos_anonimos: true, un_plato: true, orden_modo: 'sistema', ...x } });
   const c = h.codigo; const ac = (t) => (accion, datos = {}) => f('jg_accion', { codigo: c, token: t, accion, datos }); h.token = token; return { c, h, A: ac(token), ac }; };
-const P = (t, x = {}) => ({ tipo: 'principal', titulo: t, categoria: 'mar', cancion: { id: 'x', titulo: 'y' }, ...x });
+const P = (t, x = {}) => ({ tipo: 'principal', titulo: t, clase: 'Prueba ' + ++np, categoria: 'mar', cancion: { id: 'x', titulo: 'y' }, ...x });
 
 const { c, h, A, ac } = await jornada();
 assert.equal(h.jornada.comensales.length, 3); ok('nombres repetidos y vacíos se ignoran');
@@ -102,11 +102,13 @@ v = await f('jg_ver', { codigo: j1.c, token: j1.h.token }); assert.ok(!v.platos.
   for (const autoria of ['final', 'nombre']) { const { codigo } = await f('jg_crear', { sesion: a, datos: { nombre: 'Secreta', anfitrion: 'Ana', fecha: '2031-01-01T20:00:00Z', autoria } }); await f('jg_entrar', { codigo, nombre: 'Leo', sesion: b }); const A = (t, accion, datos = {}) => f('jg_accion', { codigo, token: t, accion, datos });
     const suyo = await A(b, 'plato_guardar', P('Migas')); const v = await f('jg_ver', { codigo, token: a }); const leo = (w) => w.comensales.find((c) => c.nombre === 'Leo').platos; assert.equal(leo(suyo), 1); assert.equal(v.con_plato, 1); assert.equal(v.platos[0].autor === null, autoria === 'final'); assert.equal(leo(v), autoria === 'final' ? null : 1); assert.equal(/Leo/.test(v.avisos.find((x) => x.tipo === 'plato').texto), autoria === 'nombre');
     await A(a, 'cerrar', { orden: v.platos.map((p) => p.id) }); assert.equal(leo(await A(a, 'empezar')), autoria === 'final' ? null : 1); assert.equal(leo(await A(a, 'terminar')), 1); } ok('sorpresa al final: nadie recibe quién ha traído ya su plato hasta que termina'); }
-{ // ingredientes principales
-  const { A, ac, c, h } = await jornada({ un_plato: false }); const t = (await entra({ codigo: c, comensal: h.jornada.comensales.find((x) => x.nombre === 'Bea').id })).token; const B = ac(t); const mira = (ingredientes, token = t) => f('jg_repetidos', { codigo: c, token, ingredientes });
-  await no(A('plato_guardar', P('Sorpresa', { ingredientes: [] })), /al menos un ingrediente/); await no(A('plato_guardar', P('Sorpresa', { ingredientes: ['  '] })), /al menos un ingrediente/);
-  let v = await A('plato_guardar', P('Sorpresa de la abuela', { ingredientes: [' Bacalao ', 'bacalao', 'Queso  de cabra', 'Tomates', 'Sal'] })); const p = v.platos[0]; assert.deepEqual(p.ingredientes, ['Bacalao', 'Queso de cabra', 'Tomates']);
-  const otra = JSON.stringify(await f('jg_ver', { codigo: c, token: t })); assert.ok(!/bacalao|cabra/i.test(otra)); ok('de uno a tres ingredientes, y los demás no los reciben');
-  assert.deepEqual(await mira(['BACALAO', 'Queso', 'tomate']), ['BACALAO', 'Queso', 'tomate']); assert.deepEqual(await mira(['Pollo', 'Abuela']), ['Abuela']); assert.deepEqual(await mira(['Bacalao'], h.token), []); await no(mira(['Pollo'], 'mala'), /vinculado/); ok('avisa de los repetidos sin contar los propios');
-  v = await A('plato_guardar', P('Sorpresa', { id: p.id })); assert.equal(v.platos[0].ingredientes.length, 3); await B('plato_guardar', P('Otro bacalao', { ingredientes: ['Bacalao'] })); ok('repetir no lo impide, y una web anterior no borra los ingredientes');
+{ // una sola clase de cada plato por jornada
+  const j = await jornada({ un_plato: false }); const { A, c, h } = j; const t = (await entra({ codigo: c, comensal: h.jornada.comensales.find((x) => x.nombre === 'Bea').id })).token; const B = j.ac(t); const cogido = /ya está cogido/;
+  await no(f('jg_accion', { codigo: c, token: t, accion: 'plato_guardar', datos: { tipo: 'principal', titulo: 'Algo' } }), /vuelve a abrirlo/); await no(A('plato_guardar', P('Algo', { clase: ' ' })), /qué plato es/);
+  let v = await A('plato_guardar', P('La sorpresa', { clase: 'croquetas de setas' })); const p = v.platos[0]; assert.equal(p.clase, 'Croquetas');
+  v = await f('jg_ver', { codigo: c, token: t }); assert.deepEqual(v.clases, ['Croquetas']); assert.equal(v.platos[0].clase, null); ok('se sabe qué está cogido, pero no qué plato es');
+  for (const x of ['Croqueta', 'CROQUETAS de pollo']) await no(B('plato_guardar', P('Otra', { clase: x })), cogido); await no(B('plato_guardar', P('Croquetas de jamón', { clase: 'Jamón' })), cogido); ok('no se repite, ni con otras palabras ni por el título');
+  v = await B('plato_guardar', P('Pollo al curry', { clase: 'Pollo' })); const q = v.platos.find((x) => x.mio); await no(B('plato_guardar', P('Pollo', { id: q.id, clase: 'Croquetas' })), cogido); await B('plato_guardar', P('Pollo asado', { id: q.id, clase: 'Pollo' })); ok('editar el plato propio no choca consigo mismo');
+  const dos = await Promise.allSettled([A, B].map((x) => x('plato_guardar', P('Verde', { clase: 'Ensalada' })))); assert.deepEqual(dos.map((x) => x.status).sort(), ['fulfilled', 'rejected']); ok('dos a la vez: solo uno se la queda');
+  await no(A('plato_guardar', P('X', { clase: 'Ensalada de salmón' })), cogido); await A('plato_guardar', P('Cachopo', { clase: 'cachopo de cecina' })); await no(B('plato_guardar', P('Y', { clase: 'Cachopos' })), cogido); await A('plato_borrar', { id: p.id }); await B('plato_guardar', P('Croquetas', { clase: 'Croquetas' })); ok('vale para platos que no están en la lista, y al quitar uno queda libre');
 }
