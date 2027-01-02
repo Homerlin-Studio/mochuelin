@@ -46,7 +46,7 @@ Letras: Google Fonts (licencia OFL y Apache). Bibliotecas: Preact, HTM y qrcode-
 - `supabase/011_cambio_fecha.sql`: aviso a los comensales si cambia el día o la hora.
 - `supabase/012_estadisticas.sql`: hechos y recuentos de uso, y el resumen para la administración (`jg_uso`, `jg_estadisticas`).
 - `supabase/013_secreto_y_recordar.sql`: con «Sorpresa al final» no se envía quién ha traído ya su plato, solo cuántos; el anfitrión recuerda el plato a quien falta (`jg_recordar`) y el aviso automático sale 5 días y 1 día antes.
-- `supabase/015_clases.sql`: cada plato dice qué es (croquetas, ensalada, pollo…) y no puede haber dos iguales en una jornada. Sustituye a 014 (ingredientes principales). Sin él, la web no enseña la pregunta.
+- `supabase/015_clases.sql`: cada plato dice qué es (croquetas, ensalada, pollo…) y no puede haber dos iguales en una jornada (`jg_repetida` lo avisa al elegir, sin enseñar lo que hay). Sustituye a 014 (ingredientes principales). Sin él, la web no enseña la pregunta.
 - `js/clases.js`: lista de clases y cómo se reconocen; `js/elegir-clase.js`, la pregunta. La lista está también en la base de datos: si cambia una, cambia la otra (`node tests/clases.mjs` lo comprueba).
 - `js/recuerdo.js` dibuja el resumen animado y el menú recuerdo; `js/resumen.js` son sus pantallas. `#/ejemplo` enseña uno inventado (`js/ejemplo.js`).
 - El vídeo descargado lleva una melodía propia: las canciones de YouTube no se pueden guardar.

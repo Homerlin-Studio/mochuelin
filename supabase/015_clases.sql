@@ -149,12 +149,25 @@ create or replace function jornadas.clase_de(t text) returns text language sql s
   select case when btrim(jornadas.raiz(n)) <> '' then coalesce(jornadas.clase_conocida(n), upper(left(s, 1)) || substr(s, 2)) end
     from (select n, btrim(left(regexp_replace(n, ' (de|del|con|al|a|en|sobre|y|sin) .*$', '', 'i'), 30)) s from (select btrim(regexp_replace(t, '\s+', ' ', 'g')) n) a) b
 $$;
--- Falla si en la jornada ya hay otro plato de esa clase. Se llama con la jornada bloqueada: dos personas a la vez no pueden coger la misma.
-create or replace function jornadas.libre(jornada uuid, clase text, menos uuid default null) returns void language plpgsql stable set search_path = '' as $$
+-- Qué clase repetiría este plato, o nada. Mira lo elegido y lo que dice el nombre; lo que ese plato ya llevaba se respeta.
+-- Al guardar se llama con la jornada bloqueada: dos personas a la vez no pueden coger la misma.
+create or replace function jornadas.repetida(jornada uuid, clase text, titulo text, plato uuid default null) returns text language sql stable set search_path = '' as $$
+  select v.c from (select 1 o, jornadas.clase_de(repetida.clase) c, p.clase antes from (select 1) u left join jornadas.plato p on p.id = repetida.plato
+      union all select 2, jornadas.clase_conocida(repetida.titulo), jornadas.clase_conocida(p.titulo) from (select 1) u left join jornadas.plato p on p.id = repetida.plato) v
+   where v.c is not null and jornadas.raiz(v.c) is distinct from jornadas.raiz(v.antes)
+     and (v.o = 1 or jornadas.raiz(v.c) is distinct from jornadas.raiz(jornadas.clase_de(repetida.clase)))
+     and exists (select 1 from jornadas.plato q where q.jornada_id = repetida.jornada and q.id is distinct from repetida.plato and jornadas.raiz(q.clase) = jornadas.raiz(v.c))
+   order by v.o limit 1
+$$;
+-- Lo pregunta el móvil al elegir. La lista de lo que hay no sale nunca de aquí: daría pistas.
+create or replace function public.jg_repetida(codigo text, token text, clase text, titulo text, plato uuid default null) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare j jornadas.jornada; yo jornadas.comensal;
 begin
-  if exists (select 1 from jornadas.plato p where p.jornada_id = libre.jornada and p.id is distinct from libre.menos and jornadas.raiz(p.clase) = jornadas.raiz(libre.clase)) then
-    perform jornadas.falla('«' || libre.clase || '» ya está cogido en esta jornada. Elige otro plato.');
-  end if;
+  select * into j from jornadas.jornada x where x.codigo = lower(jg_repetida.codigo);
+  if not found then perform jornadas.falla('No encontramos esa jornada.'); end if;
+  yo := jornadas.quien(j.id, token);
+  if yo.id is null then perform jornadas.falla('Tu móvil ya no está vinculado a esta jornada.'); end if;
+  return jsonb_build_object('repetida', jornadas.repetida(j.id, jg_repetida.clase, jg_repetida.titulo, (select p.id from jornadas.plato p where p.id = jg_repetida.plato and p.comensal_id = yo.id)));
 end $$;
 
 -- Los platos ya apuntados en jornadas sin cerrar, por su título
@@ -168,8 +181,7 @@ language sql stable set search_path = '' as $$
     'un_plato', j.un_plato, 'orden_modo', j.orden_modo, 'estado', j.estado,
     'plantilla', j.plantilla, 'formato', j.formato, 'playlist', j.playlist,
     'plato_actual', j.plato_actual, 'votando', j.votando, 'rev', j.rev, 
-    -- las clases ya cogidas las ve toda la mesa, por orden alfabético y sin decir qué plato es ni de quién
-    'clases', (select coalesce(jsonb_agg(distinct p.clase), '[]') from jornadas.plato p where p.jornada_id = j.id and p.clase is not null),
+    'con_clases', true,
     'yo', yo.id,
     'comensales', (select coalesce(jsonb_agg(jsonb_build_object(
         'id', c.id, 'nombre', c.nombre, 'anfitrion', c.anfitrion, 'color', c.color, 'avatar', jornadas.avatar_de(c.cuenta_id, c.id),
@@ -210,7 +222,7 @@ create or replace function public.jg_accion(codigo text, token text, accion text
 language plpgsql security definer set search_path = '' as $$
 declare
   j jornadas.jornada; yo jornadas.comensal; p jornadas.plato; c jornadas.comensal;
-  s text; f uuid; k int; ids uuid[]; pet text; cl text; ti text;
+  s text; f uuid; k int; ids uuid[]; pet text; cl text; re text;
 begin
   -- el bloqueo de fila pone en fila las acciones de una misma jornada
   select * into j from jornadas.jornada x where x.codigo = lower(jg_accion.codigo) for update;
@@ -229,14 +241,13 @@ begin
   when 'plato_guardar' then
     if j.estado <> 'abierta' then perform jornadas.falla('El menú ya está cerrado.'); end if;
     pet := jornadas.limpio(datos->>'peticion');
-    cl := jornadas.clase_de(datos->>'clase'); ti := jornadas.clase_conocida(datos->>'titulo');
+    cl := jornadas.clase_de(datos->>'clase');
     if jornadas.limpio(datos->>'titulo') is null then perform jornadas.falla('Tu plato necesita un nombre.'); end if;
     if datos->>'id' is not null then
       select * into p from jornadas.plato x where x.id = (datos->>'id')::uuid and x.jornada_id = j.id and x.comensal_id = yo.id;
       if p.id is null then perform jornadas.falla('Ese plato no es tuyo.'); end if;
-      -- lo que ya estaba apuntado se respeta: solo se mira lo que cambia
-      if jornadas.raiz(cl) is distinct from jornadas.raiz(p.clase) then perform jornadas.libre(j.id, cl, p.id); end if;
-      if ti is distinct from jornadas.clase_conocida(p.titulo) and ti is distinct from cl then perform jornadas.libre(j.id, ti, p.id); end if;
+      re := jornadas.repetida(j.id, datos->>'clase', datos->>'titulo', p.id);
+      if re is not null then perform jornadas.falla('Ya hay «' || re || '» en esta jornada. Elige otro plato.'); end if;
       update jornadas.plato x set tipo = datos->>'tipo', titulo = jornadas.limpio(datos->>'titulo'),
         clase = coalesce(cl, x.clase),
         como_comer = jornadas.limpio(datos->>'como_comer'), categoria = coalesce(datos->>'categoria','otro'),
@@ -250,7 +261,8 @@ begin
       if k >= 10 then perform jornadas.falla('¡Diez platos ya son un banquete!'); end if;
       if not datos ? 'clase' then perform jornadas.falla('Cierra Mochuelín y vuelve a abrirlo para decir qué plato es.'); end if;
       if cl is null then perform jornadas.falla('Di qué plato es.'); end if;
-      perform jornadas.libre(j.id, cl); perform jornadas.libre(j.id, ti);
+      re := jornadas.repetida(j.id, datos->>'clase', datos->>'titulo', p.id);
+      if re is not null then perform jornadas.falla('Ya hay «' || re || '» en esta jornada. Elige otro plato.'); end if;
       insert into jornadas.plato (jornada_id, comensal_id, tipo, titulo, clase, como_comer, categoria, cancion, peticion, peticion_estado)
       values (j.id, yo.id, datos->>'tipo', jornadas.limpio(datos->>'titulo'), cl, jornadas.limpio(datos->>'como_comer'),
         coalesce(datos->>'categoria','otro'), nullif(datos->'cancion','null'), pet, case when pet is not null then 'pendiente' end)
@@ -416,10 +428,11 @@ end $$;
 -- Fuera los ingredientes principales
 drop function if exists public.jg_repetidos(text, text, text[]);
 drop function if exists jornadas.ingredientes_limpios(jsonb);
+drop function if exists jornadas.libre(uuid, text, uuid);
 alter table jornadas.plato drop column if exists ingredientes;
 
-revoke all on function jornadas.raiz(text), jornadas.clase_conocida(text), jornadas.clase_de(text), jornadas.libre(uuid, text, uuid), jornadas.vista(jornadas.jornada, jornadas.comensal) from public, anon, authenticated;
-revoke all on function public.jg_accion(text, text, text, jsonb) from public, authenticated;
-grant execute on function public.jg_accion(text, text, text, jsonb) to anon;
+revoke all on function jornadas.raiz(text), jornadas.clase_conocida(text), jornadas.clase_de(text), jornadas.repetida(uuid, text, text, uuid), jornadas.vista(jornadas.jornada, jornadas.comensal) from public, anon, authenticated;
+revoke all on function public.jg_accion(text, text, text, jsonb), public.jg_repetida(text, text, text, text, uuid) from public, authenticated;
+grant execute on function public.jg_accion(text, text, text, jsonb), public.jg_repetida(text, text, text, text, uuid) to anon;
 notify pgrst, 'reload schema';
 commit;

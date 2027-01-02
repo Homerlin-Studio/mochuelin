@@ -13,7 +13,7 @@ import { entregar, Reproductor, Recuerdo } from './resumen.js';
 import { PREMIOS, medalla, ganados } from './recuerdo.js';
 import { MisAlergias, AlergiasMesa, alergiasEnTexto } from './alergias.js';
 import { conocida, claseDe } from './clases.js';
-import { ElegirClase, choque, cogido } from './elegir-clase.js';
+import { ElegirClase, repetida, yaHay } from './elegir-clase.js';
 import { Guia, Ayuda } from './guia.js';
 import { Estadisticas } from './estadisticas.js';
 import { apuntar, apuntarVisita } from './uso.js';
@@ -173,17 +173,17 @@ function EditarPlato({ j, plato, cerrar, accion }) {
   const imagenes = foto !== undefined ? foto : vieja;
   const ojo = alergiasEnTexto(j, j.yo);
   const guardar = async () => {
-    const es = clase || (j.clases && claseDe(otro));
-    if (j.clases && !es && (!plato || plato.clase)) return aviso('Di qué plato es.', true);
-    const mal = j.clases && choque(j.clases, { clase: es, titulo: d.titulo }, plato); if (mal) return aviso(`${cogido(mal.t)} Elige otro plato.`, true);
+    const es = clase || (j.con_clases && claseDe(otro));
+    if (j.con_clases && !es && (!plato || plato.clase)) return aviso('Di qué plato es.', true);
+    const mal = j.con_clases && await repetida(j.codigo, { clase: es, titulo: d.titulo }, plato); if (mal) return aviso(`${yaHay(mal)} Elige otro plato.`, true);
     if (!plato && ojo && !await pregunta(`Ten en cuenta a tu mesa. ${ojo}. ¿Has comprobado tu plato?`, 'Sí, llevarlo')) return;
-    const r = await accion('plato_guardar', { ...(plato && { id: plato.id }), tipo: d.tipo, titulo: d.titulo, ...(j.clases && { clase: es }), como_comer: d.como_comer, categoria: dib ? cat + ':' + dib : cat, cancion: d.cancion, peticion: pide ? d.peticion : null, ...(foto !== undefined && { foto }) });
+    const r = await accion('plato_guardar', { ...(plato && { id: plato.id }), tipo: d.tipo, titulo: d.titulo, ...(j.con_clases && { clase: es }), como_comer: d.como_comer, categoria: dib ? cat + ':' + dib : cat, cancion: d.cancion, peticion: pide ? d.peticion : null, ...(foto !== undefined && { foto }) });
     if (r) { aviso(plato ? 'Plato actualizado' : '¡Plato a la mesa!'); cerrar(); }
   };
   return html`<${Hoja} titulo=${plato ? 'Tu plato' : 'Nuevo plato'} cerrar=${cerrar}><${AlergiasMesa} j=${j} menos=${j.yo}/>
     <div class="dos">${[['principal', '🍽️', 'Plato principal'], ['postre', '🍰', 'Postre']].map(([v, e, t]) => html`<button type="button" aria-pressed=${d.tipo === v} class=${d.tipo === v ? 'on' : ''} onClick=${() => { set({ tipo: v, categoria: null }); setManual(false); }}><i>${e}</i>${t}</button>`)}</div>
     <${Campo} titulo="¿Cómo se llama?"><input maxlength="80" placeholder="Mejillón sobre puré de coliflor" value=${d.titulo} onInput=${(e) => set({ titulo: e.target.value })}/><//>
-    ${j.clases && html`<${ElegirClase} tipo=${d.tipo} titulo=${d.titulo} clase=${clase} sola=${suya === undefined} antes=${plato} pon=${setSuya} texto=${otro} ponTexto=${setOtro} cogidas=${j.clases}/>`}
+    ${j.con_clases && html`<${ElegirClase} codigo=${j.codigo} rev=${j.rev} tipo=${d.tipo} titulo=${d.titulo} clase=${clase} sola=${suya === undefined} plato=${plato} pon=${setSuya} texto=${otro} ponTexto=${setOtro}/>`}
     <div class="foto-campo">${imagenes ? html`<div class="foto-vista"><img src=${imagenes} alt="Foto de tu plato"/><button type="button" class="boton claro" onClick=${() => setFoto(null)}>Quitar foto</button></div>`
       : html`<label class="foto-pon"><input type="file" accept="image/*" onChange=${async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await intenta(async () => setFoto(await encoger(f))); }}/><span aria-hidden="true">📷</span> Poner una foto <small>opcional</small></label>
       ${d.titulo.trim() && html`<div class="sin-foto"><div class="plato"><div class="comida"><${Dibujo} id=${sale}/></div></div><p>${dib || dibujoDe(d.tipo, d.titulo) ? 'Sin foto, saldrá este dibujo.' : 'Sin foto, saldrá este dibujo. Puedes elegir otro que le vaya mejor.'}</p><button type="button" class="boton chico claro" onClick=${() => setElige(true)}>Cambiar</button></div>`}`}</div>

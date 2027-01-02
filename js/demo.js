@@ -23,7 +23,7 @@ const APORTES = ['Una botella de vino tinto', '6 cervezas', 'Patatas fritas y ac
 function vista(j) {
   const yo = j.comensales.find((c) => c.id === j.yo);
   const fin = j.estado === 'terminada';
-  return { clases: [...new Set(j.platos.map((p) => p.clase).filter(Boolean))].sort(), ...structuredClone({ ...j, votos: undefined, fotos: undefined, bots: undefined }),
+  return { con_clases: true, ...structuredClone({ ...j, votos: undefined, fotos: undefined, bots: undefined }),
     comensales: j.comensales.map((c) => ({ ...c, platos: j.platos.filter((p) => p.comensal === c.id).length })),
     platos: [...j.platos].sort((a, b) => (a.orden ?? 99) - (b.orden ?? 99) || (a.id < b.id ? -1 : 1)).map((p) => {
       const v = Object.entries(j.votos[p.id] || {}); const mio = p.comensal === j.yo;
@@ -61,7 +61,14 @@ function bots(j) {
   }
 }
 
+// Igual que jornadas.repetida
+function repite(j, clase, titulo, p) {
+  const hay = (t) => j.platos.some((x) => x !== p && misma(x.clase, t)); const cl = claseDe(clase); const s = conocida(titulo);
+  return cl && !misma(cl, p?.clase) && hay(cl) ? cl : s && s !== conocida(p?.titulo) && !misma(s, cl) && hay(s) ? s : null;
+}
+
 export const demo = {
+  async repetida(codigo, token, clase, titulo, plato) { const j = lee(codigo); return { repetida: repite(j, clase, titulo, j.platos.find((p) => p.id === plato && p.comensal === j.yo)) }; },
   async crear(d) {
     if (!limpio(d.nombre)) falla('Ponle nombre a la jornada.');
     if (!limpio(d.anfitrion)) falla('Falta tu nombre.');
@@ -97,10 +104,9 @@ export const demo = {
         abierta();
         if (!limpio(d.titulo)) falla('Tu plato necesita un nombre.');
         const pet = limpio(d.peticion);
-        let q = p; const cl = claseDe(d.clase); const s = conocida(d.titulo);
-        const libre = (t) => { if (t && j.platos.some((x) => x !== p && misma(x.clase, t))) falla(`«${t}» ya está cogido en esta jornada. Elige otro plato.`); };
+        let q = p; const cl = claseDe(d.clase);
         if (!p && !cl) falla('Di qué plato es.');
-        if (!misma(cl, p?.clase)) libre(cl); if (s !== conocida(p?.titulo) && !misma(s, cl)) libre(s);
+        const re = repite(j, d.clase, d.titulo, p); if (re) falla(`Ya hay «${re}» en esta jornada. Elige otro plato.`);
         if (!q) {
           if (j.un_plato && j.platos.some((x) => x.comensal === j.yo)) falla('En esta jornada cada comensal trae un solo plato.');
           q = { id: id(), comensal: j.yo, foto: null, orden: null, servido: null }; j.platos.push(q);

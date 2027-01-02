@@ -48,7 +48,7 @@ const PASOS = {
       ['sobre', 'Siéntate a la mesa', 'Abre la invitación, entra con tu cuenta y toca tu nombre. Si no sale, toca «No estoy».'],
       ['alergia', 'Di qué no puedes comer', 'Tu mesa lo verá con tu nombre. Lo cambias cuando quieras en el menú o en «Tu cuenta».'],
       ['plato', 'Apunta tu plato', 'Toca «Añadir mi plato». Ponle nombre, foto y cómo se come. Sin foto, sale un dibujo.'],
-      ['clase', 'Di qué plato es', 'Croquetas, ensalada, pollo… Elige uno. Los tachados ya están cogidos: en la misma cena no se repite plato.'],
+      ['clase', 'Di qué plato es', 'Croquetas, ensalada, pollo… Elige uno. En la misma cena no se repite plato: si ya hay otro igual, te avisa para que lo cambies.'],
       ['cancion', 'Ponle su canción', 'Búscala por título o artista. Será sorpresa: nadie la oye hasta que se sirva tu plato.'],
       ['pide', 'Pide lo que te haga falta', '¿Horno, una fuente? Marca «Necesito algo del anfitrión» en tu plato y te responderá.'],
       ['despensa', 'Suma a la despensa', 'Bebida, hielo, picoteo… Escríbelo en «Despensa». No entra en el concurso.'],
