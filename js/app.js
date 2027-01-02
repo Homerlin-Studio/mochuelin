@@ -6,7 +6,7 @@ import * as cuenta from './cuenta.js';
 import { Acceso, Empujones, MiCuenta, Admin } from './pantallas-cuenta.js';
 import { Mochuelin, Estrellas, Votar, PLUMAS } from './mochuelin.js';
 import { avatar } from './avatares.js';
-import { CATEGORIAS, adivinar, ordenar, clasificar } from './orden.js';
+import { CATEGORIAS, sitio, ordenar, clasificar } from './orden.js';
 import { DIBUJOS, dibujoDe, dibujoDelPlato, partes, svg } from './dibujos.js';
 import { PLANTILLAS, FORMATOS, plantilla, dibujar, pdf, imagen } from './carta.js';
 import { entregar, Reproductor, Recuerdo } from './resumen.js';
@@ -161,15 +161,17 @@ function ElegirDibujo({ tipo, puesto, pon, cerrar }) {
     ${grupos.map(([t, l]) => html`<section key=${t}><h3>${t}</h3><div class="dibujos">${l.map(([id, d]) => html`<button type="button" key=${id} aria-pressed=${puesto === id} class=${puesto === id ? 'on' : ''} onClick=${() => { pon(id); cerrar(); }}><${Dibujo} id=${id}/><small>${d[0]}</small></button>`)}</div></section>`)}<//>`;
 }
 function EditarPlato({ j, plato, cerrar, accion }) {
-  const [d, setD] = useState(() => ({ tipo: 'principal', titulo: '', como_comer: '', cancion: null, peticion: '', categoria: null, ...plato, ...(plato && { categoria: partes(plato.categoria).cat }) }));
-  const [dib, setDib] = useState(plato ? partes(plato.categoria).dib : null); const [elige, setElige] = useState(false); const [otro, setOtro] = useState('');
-  const [foto, setFoto] = useState(undefined); const [vieja, setVieja] = useState(null); const [pide, setPide] = useState(!!plato?.peticion); const [manual, setManual] = useState(!!plato);
+  const [d, setD] = useState(() => ({ tipo: 'principal', titulo: '', como_comer: '', cancion: null, peticion: '', ...plato }));
+  const [dib, setDib] = useState(() => { const x = plato && partes(plato.categoria).dib; return x === 'campana' && !dibujoDe(plato.tipo, plato.titulo) ? null : x; }); const [elige, setElige] = useState(false); const [otro, setOtro] = useState('');
+  const [foto, setFoto] = useState(undefined); const [vieja, setVieja] = useState(null); const [pide, setPide] = useState(!!plato?.peticion);
   useEffect(() => { if (plato?.foto) verFoto(j.codigo, plato.foto).then(setVieja).catch(() => {}); }, []);
   const set = (x) => setD((a) => ({ ...a, ...x }));
   // Mientras no se elija a mano, la clase sale del nombre del plato
   const [suya, setSuya] = useState(plato?.clase || undefined); const clase = suya === undefined ? conocida(d.titulo) : suya;
-  const idea = adivinar(d.tipo, d.titulo); const cat = (manual && d.categoria) || idea || 'otro';
-  const sale = dibujoDelPlato({ tipo: d.tipo, titulo: d.titulo, categoria: dib ? cat + ':' + dib : cat });
+  // El sitio en el menú sale de la clase. Un plato ya apuntado conserva el suyo mientras no cambie de clase.
+  const sigue = plato && plato.tipo === d.tipo && (clase || null) === (plato.clase || null); const cat = sigue ? partes(plato.categoria).cat : sitio(d.tipo, clase || (otro && claseDe(otro)), d.titulo);
+  // Si el nombre no dice qué es, el dibujo tampoco: una campana, para no dar pistas a la mesa
+  const sale = dib || dibujoDe(d.tipo, d.titulo) || 'campana'; const enMenu = dib || sale === 'campana' ? cat + ':' + sale : cat;
   const imagenes = foto !== undefined ? foto : vieja;
   const ojo = alergiasEnTexto(j, j.yo);
   const guardar = async () => {
@@ -177,11 +179,11 @@ function EditarPlato({ j, plato, cerrar, accion }) {
     if (j.con_clases && !es && (!plato || plato.clase)) return aviso('Di qué plato es.', true);
     const mal = j.con_clases && await repetida(j.codigo, { clase: es, titulo: d.titulo }, plato); if (mal) return aviso(`${yaHay(mal)} Elige otro plato.`, true);
     if (!plato && ojo && !await pregunta(`Ten en cuenta a tu mesa. ${ojo}. ¿Has comprobado tu plato?`, 'Sí, llevarlo')) return;
-    const r = await accion('plato_guardar', { ...(plato && { id: plato.id }), tipo: d.tipo, titulo: d.titulo, ...(j.con_clases && { clase: es }), como_comer: d.como_comer, categoria: dib ? cat + ':' + dib : cat, cancion: d.cancion, peticion: pide ? d.peticion : null, ...(foto !== undefined && { foto }) });
+    const r = await accion('plato_guardar', { ...(plato && { id: plato.id }), tipo: d.tipo, titulo: d.titulo, ...(j.con_clases && { clase: es }), como_comer: d.como_comer, categoria: enMenu, cancion: d.cancion, peticion: pide ? d.peticion : null, ...(foto !== undefined && { foto }) });
     if (r) { aviso(plato ? 'Plato actualizado' : '¡Plato a la mesa!'); cerrar(); }
   };
   return html`<${Hoja} titulo=${plato ? 'Tu plato' : 'Nuevo plato'} cerrar=${cerrar}><${AlergiasMesa} j=${j} menos=${j.yo}/>
-    <div class="dos">${[['principal', '🍽️', 'Plato principal'], ['postre', '🍰', 'Postre']].map(([v, e, t]) => html`<button type="button" aria-pressed=${d.tipo === v} class=${d.tipo === v ? 'on' : ''} onClick=${() => { set({ tipo: v, categoria: null }); setManual(false); }}><i>${e}</i>${t}</button>`)}</div>
+    <div class="dos">${[['principal', '🍽️', 'Plato principal'], ['postre', '🍰', 'Postre']].map(([v, e, t]) => html`<button type="button" aria-pressed=${d.tipo === v} class=${d.tipo === v ? 'on' : ''} onClick=${() => set({ tipo: v })}><i>${e}</i>${t}</button>`)}</div>
     <${Campo} titulo="¿Cómo se llama?"><input maxlength="80" placeholder="Mejillón sobre puré de coliflor" value=${d.titulo} onInput=${(e) => set({ titulo: e.target.value })}/><//>
     ${j.con_clases && html`<${ElegirClase} codigo=${j.codigo} rev=${j.rev} tipo=${d.tipo} titulo=${d.titulo} clase=${clase} sola=${suya === undefined} plato=${plato} pon=${setSuya} texto=${otro} ponTexto=${setOtro}/>`}
     <div class="foto-campo">${imagenes ? html`<div class="foto-vista"><img src=${imagenes} alt="Foto de tu plato"/><button type="button" class="boton claro" onClick=${() => setFoto(null)}>Quitar foto</button></div>`
@@ -190,8 +192,6 @@ function EditarPlato({ j, plato, cerrar, accion }) {
     ${elige && html`<${ElegirDibujo} tipo=${d.tipo} puesto=${sale} pon=${setDib} cerrar=${() => setElige(false)}/>`}
     <${Campo} titulo="¿Cómo se come?" nota="opcional"><textarea maxlength="280" rows="3" placeholder="De un solo bocado, para fundir la suavidad del puré con la intensidad del mejillón" value=${d.como_comer || ''} onInput=${(e) => set({ como_comer: e.target.value })}/><//>
     <${ElegirCancion} j=${j} c=${d.cancion} pon=${(c) => set({ cancion: c })}/>
-    <fieldset class="chips"><legend>¿En qué parte del menú va? <small>${!manual && idea ? 'Mochuelín cree que es esto' : 'sirve para ordenar el menú'}</small></legend>
-      ${CATEGORIAS[d.tipo].map(([id, e, t]) => html`<button type="button" aria-pressed=${cat === id} class=${cat === id ? 'on' : ''} onClick=${() => { set({ categoria: id }); setManual(true); }}>${e} ${t}</button>`)}</fieldset>
     <${Interruptor} si=${pide} cambia=${setPide} titulo="Necesito algo del anfitrión" nota="Horno, microondas, una fuente, platos…"/>
     ${pide && html`<${Campo} titulo="¿Qué necesitas?"><input maxlength="200" placeholder="Un golpe de horno, 5 minutos" value=${d.peticion || ''} onInput=${(e) => set({ peticion: e.target.value })}/><//>`}
     <div class="acciones"><${Boton} clase="gordo" disabled=${!d.titulo.trim()} hacer=${guardar}>${plato ? 'Guardar' : 'Llevar este plato'}<//>

@@ -19,7 +19,7 @@ const PISTAS = {
     ['arroz', /arroz|paella|risotto|pasta|espagu|macarr|lasa[nñ]|raviol|ñoqui|gnocchi|fideu|noodle|canel[oó]n|pizza/],
     ['mar', /pescad|bacalao|at[uú]n|salm[oó]n|merluza|gamb|langostin|pulpo|calamar|sepia|mejill|almeja|marisc|vieira|boquer|anchoa|sardin|navaja|ostra|chipir/],
     ['huevo', /huevo|tortilla|revuelto|quiche/],
-    ['carne', /carne|pollo|ternera|cerdo|solomillo|costill|cordero|pato|alb[oó]ndig|hamburgues|jam[oó]n|chorizo|carriller|rabo|secreto|pluma|conejo|presa|morcilla|chulet/],
+    ['carne', /carne|pollo|ternera|cerdo|solomillo|costill|cordero|pato|alb[oó]ndig|hamburgues|jam[oó]n|chorizo|carriller|rabo|secreto|pluma|conejo|\bpresa\b|morcilla|chulet/],
     ['queso', /queso|fondue|provolone|raclette|burrata|camembert/],
     ['verde', /verdur|berenjen|calabac|alcachof|esp[aá]rrag|setas|champi|pimient|tomate|coliflor|br[oó]coli|calabaza|patata|puerro|pisto|vegan/],
   ],
@@ -37,6 +37,10 @@ export function adivinar(tipo, titulo) {
   const p = PISTAS[tipo].find(([, re]) => re.test(t));
   return p ? p[0] : null;
 }
+// Donde lo que se deduce de la palabra suelta no es lo mejor
+const SUELTAS = { principal: { Falafel: 'bocado', Carpaccio: 'frio' }, postre: { 'Buñuelos': 'masa', Queso: 'cremoso' } };
+/** En qué parte del menú va: lo dice «¿Qué plato es?»; si no, el nombre del plato y, si tampoco, «otro». */
+export const sitio = (tipo, clase, titulo) => SUELTAS[tipo][clase] || (clase && adivinar(tipo, clase)) || adivinar(tipo, titulo) || 'otro';
 export const categoria = (tipo, id) => CATEGORIAS[tipo].find((c) => c[0] === partes(id).cat) || CATEGORIAS[tipo].find((c) => c[0] === 'otro');
 const FUERTE = /picant|frit|brasa|asad|salsa|trufa|ahumad|estofad|horno|especiad/;
 export function ordenar(platos) {
