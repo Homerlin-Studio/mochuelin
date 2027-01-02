@@ -12,6 +12,7 @@ import { PLANTILLAS, FORMATOS, plantilla, dibujar, pdf, imagen } from './carta.j
 import { entregar, Reproductor, Recuerdo } from './resumen.js';
 import { PREMIOS, medalla, ganados } from './recuerdo.js';
 import { MisAlergias, AlergiasMesa, alergiasEnTexto } from './alergias.js';
+import { ElegirIngredientes, Repetido, avisoRepetido, sumar } from './ingredientes.js';
 import { Guia, Ayuda } from './guia.js';
 import { Estadisticas } from './estadisticas.js';
 import { apuntar, apuntarVisita } from './uso.js';
@@ -159,8 +160,8 @@ function ElegirDibujo({ tipo, puesto, pon, cerrar }) {
     ${grupos.map(([t, l]) => html`<section key=${t}><h3>${t}</h3><div class="dibujos">${l.map(([id, d]) => html`<button type="button" key=${id} aria-pressed=${puesto === id} class=${puesto === id ? 'on' : ''} onClick=${() => { pon(id); cerrar(); }}><${Dibujo} id=${id}/><small>${d[0]}</small></button>`)}</div></section>`)}<//>`;
 }
 function EditarPlato({ j, plato, cerrar, accion }) {
-  const [d, setD] = useState(() => ({ tipo: 'principal', titulo: '', como_comer: '', cancion: null, peticion: '', categoria: null, ...plato, ...(plato && { categoria: partes(plato.categoria).cat }) }));
-  const [dib, setDib] = useState(plato ? partes(plato.categoria).dib : null); const [elige, setElige] = useState(false);
+  const [d, setD] = useState(() => ({ tipo: 'principal', titulo: '', ingredientes: [], como_comer: '', cancion: null, peticion: '', categoria: null, ...plato, ...(plato && { categoria: partes(plato.categoria).cat }) }));
+  const [dib, setDib] = useState(plato ? partes(plato.categoria).dib : null); const [elige, setElige] = useState(false); const [otro, setOtro] = useState('');
   const [foto, setFoto] = useState(undefined); const [vieja, setVieja] = useState(null); const [pide, setPide] = useState(!!plato?.peticion); const [manual, setManual] = useState(!!plato);
   useEffect(() => { if (plato?.foto) verFoto(j.codigo, plato.foto).then(setVieja).catch(() => {}); }, []);
   const set = (x) => setD((a) => ({ ...a, ...x }));
@@ -169,13 +170,19 @@ function EditarPlato({ j, plato, cerrar, accion }) {
   const imagenes = foto !== undefined ? foto : vieja;
   const ojo = alergiasEnTexto(j, j.yo);
   const guardar = async () => {
+    const lleva = j.con_ingredientes ? sumar(d.ingredientes || [], otro) : [];
+    if (j.con_ingredientes && !lleva.length) return aviso('Pon al menos un ingrediente principal.', true);
+    // Se vuelve a mirar al guardar: otra persona puede haber apuntado lo mismo mientras tanto
+    const repe = lleva.join() === (plato?.ingredientes || []).join() ? [] : lleva.length ? await api(j.codigo).repetidos(j.codigo, llave(j.codigo), lleva).catch(() => []) : [];
+    if (repe.length && !await pregunta(`${avisoRepetido(repe)}. ¿Lo llevas igualmente?`, 'Sí, llevarlo')) return;
     if (!plato && ojo && !await pregunta(`Ten en cuenta a tu mesa. ${ojo}. ¿Has comprobado tu plato?`, 'Sí, llevarlo')) return;
-    const r = await accion('plato_guardar', { ...(plato && { id: plato.id }), tipo: d.tipo, titulo: d.titulo, como_comer: d.como_comer, categoria: dib ? cat + ':' + dib : cat, cancion: d.cancion, peticion: pide ? d.peticion : null, ...(foto !== undefined && { foto }) });
+    const r = await accion('plato_guardar', { ...(plato && { id: plato.id }), tipo: d.tipo, titulo: d.titulo, ...(j.con_ingredientes && { ingredientes: lleva }), como_comer: d.como_comer, categoria: dib ? cat + ':' + dib : cat, cancion: d.cancion, peticion: pide ? d.peticion : null, ...(foto !== undefined && { foto }) });
     if (r) { aviso(plato ? 'Plato actualizado' : '¡Plato a la mesa!'); cerrar(); }
   };
   return html`<${Hoja} titulo=${plato ? 'Tu plato' : 'Nuevo plato'} cerrar=${cerrar}><${AlergiasMesa} j=${j} menos=${j.yo}/>
     <div class="dos">${[['principal', '🍽️', 'Plato principal'], ['postre', '🍰', 'Postre']].map(([v, e, t]) => html`<button type="button" aria-pressed=${d.tipo === v} class=${d.tipo === v ? 'on' : ''} onClick=${() => { set({ tipo: v, categoria: null }); setManual(false); }}><i>${e}</i>${t}</button>`)}</div>
     <${Campo} titulo="¿Cómo se llama?"><input maxlength="80" placeholder="Mejillón sobre puré de coliflor" value=${d.titulo} onInput=${(e) => set({ titulo: e.target.value })}/><//>
+    ${j.con_ingredientes && html`<${ElegirIngredientes} tipo=${d.tipo} titulo=${d.titulo} lista=${d.ingredientes || []} pon=${(l) => set({ ingredientes: l })} texto=${otro} ponTexto=${setOtro}/><${Repetido} codigo=${j.codigo} lista=${d.ingredientes || []} rev=${j.rev}/>`}
     <div class="foto-campo">${imagenes ? html`<div class="foto-vista"><img src=${imagenes} alt="Foto de tu plato"/><button type="button" class="boton claro" onClick=${() => setFoto(null)}>Quitar foto</button></div>`
       : html`<label class="foto-pon"><input type="file" accept="image/*" onChange=${async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await intenta(async () => setFoto(await encoger(f))); }}/><span aria-hidden="true">📷</span> Poner una foto <small>opcional</small></label>
       ${d.titulo.trim() && html`<div class="sin-foto"><div class="plato"><div class="comida"><${Dibujo} id=${sale}/></div></div><p>${dib || dibujoDe(d.tipo, d.titulo) ? 'Sin foto, saldrá este dibujo.' : 'Sin foto, saldrá este dibujo. Puedes elegir otro que le vaya mejor.'}</p><button type="button" class="boton chico claro" onClick=${() => setElige(true)}>Cambiar</button></div>`}`}</div>

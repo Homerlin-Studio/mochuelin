@@ -267,3 +267,7 @@ body[data-fase=noche] .jornada .rotulo,body[data-fase=noche] .directo .rotulo{ba
 .g-foto{background:#fff;padding:5px 5px 12px;rotate:-5deg;box-shadow:0 4px 10px rgba(42,21,51,.28)}.g-foto>span{display:flex;align-items:flex-end;background:#4A2E66;padding:8px 2px 0;width:62px;height:46px}.g-foto .mochuelin{width:29px}.g-carta{background:#fff;border:2.5px solid var(--tomate);width:50px;padding:5px 7px 8px;display:grid;gap:5px;rotate:4deg}.g-carta b{font:400 .85rem/1 Shrikhand,serif;color:var(--tomate-b);text-align:center}.g-carta i{height:3px;border-radius:2px;background:var(--tinta);opacity:.5}
 .g-trucos ul{display:grid;gap:10px}
 .flojo.sorpresa, .flojo.sorpresa span { text-wrap: balance; } .flojo.sorpresa span { display: block; }
+
+/* Ingredientes principales */
+.ingredientes-campo .sumar{flex-basis:100%}.ingredientes-campo p{flex-basis:100%;margin:0}.ingredientes-campo .on span{opacity:.6;margin-left:4px}
+.repe{background:var(--mostaza);color:var(--tinta);border-radius:18px;padding:12px 16px;display:flex;gap:12px;align-items:flex-start;margin:0;line-height:1.35;animation:entra-t .3s ease-out}.repe i{font-style:normal;font-size:1.5rem;line-height:1.1}.repe b{display:block}.repe span{overflow-wrap:anywhere;min-width:0}

@@ -56,6 +56,7 @@ const servidor = {
   accion: (codigo, token, accion, datos = {}) => rpc('jg_accion', { codigo, token, accion, datos }),
   recuerdo: (codigo, token, accion, datos = {}) => rpc('jg_recuerdo', { codigo, token, accion, datos }),
   recordar: (codigo, token) => rpc('jg_recordar', { codigo, token }),
+  repetidos: (codigo, token, ingredientes) => rpc('jg_repetidos', { codigo, token, ingredientes }),
   avisos: (codigo, token, accion, id) => rpc('jg_avisos', { codigo, token, accion, id }),
   foto: (codigo, token, foto) => rpc('jg_foto', { codigo, token, foto }),
 };
