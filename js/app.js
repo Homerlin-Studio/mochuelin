@@ -195,12 +195,12 @@ function EditarPlato({ j, plato, cerrar, accion }) {
     <h3 class="tramo">Si quieres, añade</h3>
     <div class="foto-campo">${imagenes ? html`<div class="foto-vista"><img src=${imagenes} alt="Foto de tu plato"/><button type="button" class="boton claro" onClick=${() => setFoto(null)}>Quitar foto</button></div>`
       : html`<label class="foto-pon"><input type="file" accept="image/*" onChange=${async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await intenta(async () => setFoto(await encoger(f))); }}/><span aria-hidden="true">📷</span> Una foto <small>${secreto(j) ? 'Es sorpresa: la mesa la verá cuando se sirva' : 'La mesa la verá desde ahora'}</small></label>`}</div>
-    <${Campo} titulo="¿Cómo se come?"><textarea maxlength="280" rows="3" placeholder="De un solo bocado, para fundir la suavidad del puré con la intensidad del mejillón" value=${d.como_comer || ''} onInput=${(e) => set({ como_comer: e.target.value })}/><small>La mesa lo lee desde ahora.${secreto(j) && " No cuentes demasiado."}</small><//>
+    <${Campo} titulo="¿Cómo se come?"><textarea maxlength="280" rows="3" placeholder="De un solo bocado, para fundir la suavidad del puré con la intensidad del mejillón" value=${d.como_comer || ''} onInput=${(e) => set({ como_comer: e.target.value })}/><small>${secreto(j) ? 'Es sorpresa: la mesa lo leerá cuando se sirva' : 'La mesa lo lee desde ahora'}</small><//>
     <${Interruptor} si=${pide} cambia=${setPide} titulo="Necesito algo del anfitrión" nota="Horno, microondas, una fuente, platos…"/>
     ${pide && html`<${Campo} titulo="¿Qué necesitas?"><input maxlength="200" placeholder="Un golpe de horno, 5 minutos" value=${d.peticion || ''} onInput=${(e) => set({ peticion: e.target.value })}/><//>`}
     ${d.titulo.trim() && html`<section class="asi"><h3>Así lo verá la mesa</h3><div class="tarjeta"><div class="plato"><div class="comida" style=${imagenes && !secreto(j) ? `background-image:url("${imagenes}")` : ''}>${imagenes ? secreto(j) && html`<${Dibujo} id="campana"/>` : html`<${Dibujo} id=${sale}/>`}</div></div>
-        <div class="cuerpo"><h3>${d.titulo}</h3>${d.como_comer && html`<p>${d.como_comer}</p>`}<${Cancion} c=${d.cancion}/>${!secreto(j) && html`<p class="autor">de ${j.comensales.find((c) => c.id === j.yo)?.nombre}</p>`}</div></div>
-      <p class="flojo">${[imagenes ? secreto(j) && 'Tu foto espera bajo la campana hasta que se sirva.' : sale === 'campana' && 'Nadie sabrá qué hay bajo la campana hasta que se sirva.', secreto(j) && 'Tu nombre no sale hasta el final.'].filter(Boolean).join(' ')}</p>
+        <div class="cuerpo"><h3>${d.titulo}</h3>${d.como_comer && !secreto(j) && html`<p>${d.como_comer}</p>`}<${Cancion} c=${d.cancion}/>${!secreto(j) && html`<p class="autor">de ${j.comensales.find((c) => c.id === j.yo)?.nombre}</p>`}</div></div>
+      <p class="flojo">${[imagenes ? secreto(j) && 'Tu foto espera bajo la campana hasta que se sirva.' : sale === 'campana' && 'Nadie sabrá qué hay bajo la campana hasta que se sirva.', secreto(j) && d.como_comer && 'Cómo se come lo leerán cuando se sirva.', secreto(j) && 'Tu nombre no sale hasta el final.'].filter(Boolean).join(' ')}</p>
       ${!imagenes && html`<button type="button" class="boton chico claro" onClick=${() => setElige(true)}>Cambiar el dibujo</button>`}</section>`}
     <div class="acciones"><${Boton} clase="gordo" hacer=${guardar}>${plato ? 'Guardar' : 'Llevar este plato'}<//>
     ${plato && html`<${Boton} clase="texto" hacer=${async () => { if (await pregunta('¿Quitar este plato del menú?') && await accion('plato_borrar', { id: plato.id })) cerrar(); }}>Quitar el plato<//>`}</div><//>`;
@@ -285,7 +285,7 @@ function Ajustes({ j, accion, cerrar }) {
 
 // ══════════ CARTA ══════════
 const Lienzo = ({ j, id, formato, escala, clase }) => {
-  const r = useRef(); const firma = JSON.stringify([j.nombre, j.fecha, j.estado, j.autoria, j.platos.map((p) => [p.id, p.autor])]);
+  const r = useRef(); const firma = JSON.stringify([j.nombre, j.fecha, j.estado, j.autoria, j.platos.map((p) => [p.id, p.autor, p.destapado])]);
   useEffect(() => { let v = true; dibujar(j, id, formato, escala).then((l) => { if (v && r.current) r.current.replaceChildren(...l); }); return () => { v = false; }; }, [firma, id, formato]);
   return html`<div ref=${r} class=${'lienzo ' + (clase || '')} role="img" aria-label=${'Carta con la plantilla ' + plantilla(id).nombre}></div>`;
 };

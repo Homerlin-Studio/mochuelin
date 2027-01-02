@@ -179,7 +179,8 @@ export async function dibujar(j, idPlantilla, formato, escala = 1) {
   const cab = { nombre: j.nombre, sub: [f && f.toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })].filter(Boolean).join(' · ') };
   const platos = j.platos.map((p, i) => ({ ...p, n: i + 1, cancion: p.cancion && [p.cancion.titulo, p.cancion.artista].filter(Boolean).join(', '), autor: p.autor && j.comensales.find((x) => x.id === p.autor)?.nombre }));
   // En la carta la autoría sigue la norma de la jornada, también para el plato de quien la mira
-  if (j.autoria !== 'nombre' && j.estado !== 'terminada') platos.forEach((p) => { p.autor = null; });
+  // En una jornada sorpresa la carta no cuenta cómo se come lo que aún no se ha servido, tampoco lo propio: delataría de quién es
+  if (j.autoria !== 'nombre' && j.estado !== 'terminada') platos.forEach((p) => { p.autor = null; if (!p.destapado) p.como_comer = null; });
   const med = document.createElement('canvas').getContext('2d'); const util = H - 2 * T.caja[1]; const min = formato === 'movil' ? 0.7 : 0.62;
   let pag = null, s;
   for (let n = 1; !pag; n++) for (s = 1.3; s >= min - 1e-6 || n >= platos.length; s -= 0.04) {

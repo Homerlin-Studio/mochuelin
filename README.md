@@ -49,6 +49,7 @@ Letras: Google Fonts (licencia OFL y Apache). Bibliotecas: Preact, HTM y qrcode-
 - `supabase/015_clases.sql`: cada plato dice qué es (croquetas, ensalada, pollo…) y no puede haber dos iguales en una jornada (`jg_repetida` lo avisa al elegir, sin enseñar lo que hay). Sustituye a 014 (ingredientes principales). Sin él, la web no enseña la pregunta.
 - `supabase/016_campana_de_plata.sql`: lo que no dice qué es sale bajo una campana que se abre al servirlo. Hasta entonces nadie más recibe qué es, y el primer orden del menú lo pone la base de datos (`jornadas.peso`, igual que `js/orden.js`).
 - `supabase/017_foto_sorpresa.sql`: con «Sorpresa al final», la foto tampoco llega a los demás hasta que se sirve el plato.
+- `supabase/018_como_se_come.sql`: «¿Cómo se come?» sigue la misma regla que la foto, también en la carta.
 - `js/clases.js`: lista de clases y cómo se reconocen; `js/elegir-clase.js`, la pregunta. La lista está también en la base de datos: si cambia una, cambia la otra (`node tests/clases.mjs` lo comprueba).
 - `js/recuerdo.js` dibuja el resumen animado y el menú recuerdo; `js/resumen.js` son sus pantallas. `#/ejemplo` enseña uno inventado (`js/ejemplo.js`).
 - El vídeo descargado lleva una melodía propia: las canciones de YouTube no se pueden guardar.
