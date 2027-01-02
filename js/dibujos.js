@@ -184,5 +184,14 @@ export function dibujoDe(tipo, titulo) {
 const [CLAVE, ELEGIDO] = [0, 1];
 /** Lo guardado en el plato es «tipo» o «tipo:dibujo» si alguien lo eligió a mano. */
 export const partes = (cat) => { const x = (cat || 'otro').split(':'); return { cat: x[CLAVE], dib: DIBUJOS[x[ELEGIDO]] ? x[ELEGIDO] : null }; };
-export const dibujoDelPlato = (q) => { const { cat, dib } = partes(q.categoria); return dib || dibujoDe(q.tipo, q.titulo) || POR_TIPO[cat] || 'campana'; };
+/** Sale bajo la campana lo que no dice qué es, ni por el nombre ni por un dibujo elegido a mano. */
+const bajoCampana = (q) => { const { dib } = partes(q.categoria); return (!dib || dib === 'campana') && !dibujoDe(q.tipo, q.titulo); };
+/** El dibujo que se ve ahora mismo. «destapado» lo dice la base de datos cuando el plato ya se ha servido. */
+export const dibujoDelPlato = (q) => {
+  const { cat, dib } = partes(q.categoria);
+  if (q.destapado && bajoCampana(q)) return (q.clase && dibujoDe(q.tipo, q.clase)) || POR_TIPO[cat] || 'campana';
+  return dib || dibujoDe(q.tipo, q.titulo) || POR_TIPO[cat] || 'campana';
+};
+/** Al servirlo, ¿hay campana que abrir? */
+export const seDestapa = (q) => !!q.destapado && bajoCampana(q) && dibujoDelPlato(q) !== 'campana';
 export const svg = (id) => `<svg viewBox="0 0 100 100" aria-hidden="true"><g stroke="${T}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${DIBUJOS[id][4]}</g></svg>`;

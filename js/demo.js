@@ -2,6 +2,7 @@
 // y con amigos de mentira que se apuntan, cocinan y votan solos.
 import { guarda } from './api.js';
 import { conocida, claseDe, misma } from './clases.js';
+import { ordenar } from './orden.js';
 
 const falla = (m) => { throw Object.assign(new Error(m), { nuestro: true }); };
 const id = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
@@ -27,7 +28,7 @@ function vista(j) {
     comensales: j.comensales.map((c) => ({ ...c, platos: j.platos.filter((p) => p.comensal === c.id).length })),
     platos: [...j.platos].sort((a, b) => (a.orden ?? 99) - (b.orden ?? 99) || (a.id < b.id ? -1 : 1)).map((p) => {
       const v = Object.entries(j.votos[p.id] || {}); const mio = p.comensal === j.yo;
-      return { ...p, comensal: undefined, mio, clase: mio ? p.clase : null,
+      return { ...p, comensal: undefined, mio, destapado: !!p.servido || fin, clase: mio || p.servido || fin ? p.clase : null, categoria: mio || p.servido || fin ? p.categoria : 'otro' + (p.categoria?.match(/:.*/)?.[0] || ''),
         autor: mio || j.autoria === 'nombre' || fin ? p.comensal : null,
         peticion: yo.anfitrion || mio ? p.peticion : null,
         mi_voto: j.votos[p.id]?.[j.yo] ?? null, n_votos: v.length,
@@ -137,7 +138,7 @@ export const demo = {
       cerrar() {
         if (!j.platos.length) falla('Todavía no hay platos.');
         if (d.orden.length !== j.platos.length) falla('Alguien acaba de cambiar los platos. Vuelve a intentarlo.');
-        j.platos.forEach((x) => { x.orden = d.orden.indexOf(x.id) + 1; }); j.estado = 'cerrada';
+        const o = a === 'cerrar' ? ordenar(j.platos).map((x) => x.id) : d.orden; j.platos.forEach((x) => { x.orden = o.indexOf(x.id) + 1; }); j.estado = 'cerrada';
       },
       ordenar() { acciones.cerrar(); },
       reabrir() { j.platos.forEach((x) => { x.orden = null; }); j.estado = 'abierta'; },

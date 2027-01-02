@@ -8,3 +8,7 @@ assert.equal(claseDe('cachopo de cecina'), 'Cachopo'); assert.equal(claseDe(' �
 const { sitio } = await import('../js/orden.js');
 for (const [tipo, clase, titulo, va] of [['principal', 'Croquetas', 'La sorpresa', 'bocado'], ['principal', 'Ensalada', 'Verde', 'frio'], ['principal', 'Pollo', 'Capricho', 'carne'], ['principal', 'Cachopo', 'Solomillo relleno', 'carne'], ['principal', 'Zampazuño', 'Sorpresa', 'otro'], ['principal', null, 'Arroz negro', 'arroz'], ['postre', 'Tarta', 'Final feliz', 'masa'], ['postre', 'Brownie', 'X', 'choco']]) assert.equal(sitio(tipo, clase, titulo), va, clase + ' ' + titulo);
 console.log('✓ el sitio en el menú sale de la clase');
+// la campana: tapado hasta servirse, salvo que el nombre o el dibujo elegido ya lo digan
+const { dibujoDelPlato, seDestapa } = await import('../js/dibujos.js'); const q = { tipo: 'principal', titulo: 'El capricho de Leo', categoria: 'otro:campana' };
+assert.equal(dibujoDelPlato(q), 'campana'); const servido = { ...q, categoria: 'mar:campana', clase: 'Bacalao', destapado: true }; assert.equal(dibujoDelPlato(servido), 'pescado'); assert.ok(seDestapa(servido) && !seDestapa(q));
+assert.equal(dibujoDelPlato({ ...servido, categoria: 'mar:pulpo' }), 'pulpo'); assert.ok(!seDestapa({ ...servido, categoria: 'mar:pulpo' }) && !seDestapa({ ...servido, titulo: 'Bacalao al pil pil', categoria: 'mar' })); console.log('✓ la campana se abre al servir');
