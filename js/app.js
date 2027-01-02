@@ -190,7 +190,7 @@ function EditarPlato({ j, plato, cerrar, accion }) {
     ${elige && html`<${ElegirDibujo} tipo=${d.tipo} puesto=${sale} pon=${setDib} cerrar=${() => setElige(false)}/>`}
     <${Campo} titulo="¿Cómo se come?" nota="opcional"><textarea maxlength="280" rows="3" placeholder="De un solo bocado, para fundir la suavidad del puré con la intensidad del mejillón" value=${d.como_comer || ''} onInput=${(e) => set({ como_comer: e.target.value })}/><//>
     <${ElegirCancion} j=${j} c=${d.cancion} pon=${(c) => set({ cancion: c })}/>
-    <fieldset class="chips"><legend>¿Qué tipo de plato es? <small>${!manual && idea ? 'Mochuelín cree que es esto' : 'sirve para ordenar el menú'}</small></legend>
+    <fieldset class="chips"><legend>¿En qué parte del menú va? <small>${!manual && idea ? 'Mochuelín cree que es esto' : 'sirve para ordenar el menú'}</small></legend>
       ${CATEGORIAS[d.tipo].map(([id, e, t]) => html`<button type="button" aria-pressed=${cat === id} class=${cat === id ? 'on' : ''} onClick=${() => { set({ categoria: id }); setManual(true); }}>${e} ${t}</button>`)}</fieldset>
     <${Interruptor} si=${pide} cambia=${setPide} titulo="Necesito algo del anfitrión" nota="Horno, microondas, una fuente, platos…"/>
     ${pide && html`<${Campo} titulo="¿Qué necesitas?"><input maxlength="200" placeholder="Un golpe de horno, 5 minutos" value=${d.peticion || ''} onInput=${(e) => set({ peticion: e.target.value })}/><//>`}
