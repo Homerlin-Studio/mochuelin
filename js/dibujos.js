@@ -189,6 +189,7 @@ const bajoCampana = (q) => { const { dib } = partes(q.categoria); return (!dib |
 /** El dibujo que se ve ahora mismo. «destapado» lo dice la base de datos cuando el plato ya se ha servido. */
 export const dibujoDelPlato = (q) => {
   const { cat, dib } = partes(q.categoria);
+  if (q.foto_tapada) return 'campana';
   if (q.destapado && bajoCampana(q)) return (q.clase && dibujoDe(q.tipo, q.clase)) || POR_TIPO[cat] || 'campana';
   return dib || dibujoDe(q.tipo, q.titulo) || POR_TIPO[cat] || 'campana';
 };

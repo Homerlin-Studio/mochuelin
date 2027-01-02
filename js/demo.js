@@ -28,7 +28,8 @@ function vista(j) {
     comensales: j.comensales.map((c) => ({ ...c, platos: j.platos.filter((p) => p.comensal === c.id).length })),
     platos: [...j.platos].sort((a, b) => (a.orden ?? 99) - (b.orden ?? 99) || (a.id < b.id ? -1 : 1)).map((p) => {
       const v = Object.entries(j.votos[p.id] || {}); const mio = p.comensal === j.yo;
-      return { ...p, comensal: undefined, mio, destapado: !!p.servido || fin, clase: mio || p.servido || fin ? p.clase : null, categoria: mio || p.servido || fin ? p.categoria : 'otro' + (p.categoria?.match(/:.*/)?.[0] || ''),
+      const ve = mio || p.servido || fin || j.autoria === 'nombre';
+      return { ...p, comensal: undefined, mio, foto: ve ? p.foto : null, foto_tapada: !!p.foto && !ve, destapado: !!p.servido || fin, clase: mio || p.servido || fin ? p.clase : null, categoria: mio || p.servido || fin ? p.categoria : 'otro' + (p.categoria?.match(/:.*/)?.[0] || ''),
         autor: mio || j.autoria === 'nombre' || fin ? p.comensal : null,
         peticion: yo.anfitrion || mio ? p.peticion : null,
         mi_voto: j.votos[p.id]?.[j.yo] ?? null, n_votos: v.length,

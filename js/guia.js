@@ -50,7 +50,7 @@ const PASOS = {
       ['alergia', 'Di qué no puedes comer', 'Tu mesa lo verá con tu nombre. Lo cambias cuando quieras en el menú o en «Tu cuenta».'],
       ['plato', 'Apunta tu plato', 'Toca «Añadir mi plato» y ponle nombre. Si quieres, añade una foto y cuenta cómo se come.'],
       ['clase', 'Di qué plato es', 'Croquetas, ensalada, pollo… No puede haber dos iguales: si ya hay uno, te avisa y lo cambias. Con eso Mochuelín lo coloca en el menú.'],
-      ['tapa', 'Guarda la sorpresa', 'Si el nombre no dice qué es, la mesa ve una campana. Se abre cuando se sirve tu plato.'],
+      ['tapa', 'Guarda la sorpresa', 'Tu foto, y lo que el nombre no cuente, esperan bajo una campana. Se abre cuando se sirve tu plato. Si la cena no es anónima, la foto se ve desde el principio.'],
       ['cancion', 'Ponle su canción', 'Búscala por título o artista. Será sorpresa: nadie la oye hasta que se sirva tu plato.'],
       ['pide', 'Pide lo que te haga falta', '¿Horno, una fuente? Marca «Necesito algo del anfitrión» en tu plato y te responderá.'],
       ['despensa', 'Suma a la despensa', 'Bebida, hielo, picoteo… Escríbelo en «Despensa». No entra en el concurso.'],
